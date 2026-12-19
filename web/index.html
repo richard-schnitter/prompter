@@ -33,10 +33,10 @@
     <button id="phoneBtn" class="big" type="button">
       <span class="big-icon">📱</span><span>Send from phone</span>
     </button>
-    <input id="fileInput" type="file" accept=".txt,.md,.markdown,.docx,.text,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    <input id="fileInput" type="file" accept=".txt,.md,.markdown,.docx,.pdf,application/pdf,.text,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
   </div>
 
-  <p id="loadHint" class="hint">Copy the script anywhere (Google Docs, Notes, Word, email) then tap <b>Paste script</b>. You can also drop a .docx or .txt file on this page.</p>
+  <p id="loadHint" class="hint">Copy the script anywhere (Google Docs, Notes, Word, email) then tap <b>Paste script</b>. You can also drop a Word, PDF or text file on this page.</p>
 
   <div class="editor-wrap">
     <textarea id="editor" spellcheck="false" placeholder="Your script appears here. You can also type or edit it directly.
@@ -62,7 +62,7 @@ Tip: put stage directions in [square brackets] and they show in a different colo
     <div id="mirror">
       <div id="scroller"><div id="script"></div></div>
     </div>
-    <div id="readLine"><span class="tri left"></span><span class="tri right"></span></div>
+    <div id="readLine"></div>
     <div id="flash" aria-live="polite"></div>
     <div id="countdown"></div>
     <div id="progress"><div id="progressFill"></div></div>
@@ -84,6 +84,7 @@ Tip: put stage directions in [square brackets] and they show in a different colo
       <button id="narrowerBtn" type="button" title="Narrower column">⇥⇤</button>
       <button id="widerBtn" type="button" title="Wider column">⇤⇥</button>
     </div>
+    <button id="guideBtn" type="button" title="Moving red line or fixed red line">Line: moving</button>
     <button id="mirrorBtn" type="button" title="Mirror for beam-splitter glass">Mirror</button>
     <button id="topBtn" type="button" title="Back to the top">⤒ Top</button>
     <button id="fullBtn" type="button" title="Full screen">⛶</button>

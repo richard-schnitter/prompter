@@ -19,10 +19,16 @@ Phone or laptop "Send to Prompter" page ─────────────�
 ## Getting text in (the main complaint about other apps)
 
 1. **Paste**: copy the script anywhere (Google Docs, Notes, Word, email), open the prompter, tap **Paste script**. On a Mac, Universal Clipboard means you can copy on the Mac and paste on the iPad.
-2. **Open file / drag and drop**: `.docx`, `.txt` and `.md` files are read on the device; nothing is uploaded.
+2. **Open file / drag and drop**: Word (`.docx`), PDF, `.txt` and `.md` files are read on the device; nothing is uploaded. Only the text is taken: pictures, shapes and charts are skipped, and so are PDF page numbers. Lines that wrap in a PDF are joined back into paragraphs. Older `.doc` and Pages files aren't supported (save as `.docx` or PDF). A scanned PDF has no text in it, and the app says so.
 3. **Send from phone**: tap **Send from phone** on the iPad and scan the QR code. The phone page has its own Paste button; tap **Send** and the phone shows "On the prompter ✓" once the iPad has it.
 
 The text is tidied automatically (markdown symbols, extra blank lines, stray spaces). Each line becomes a paragraph, which is what the rewind and next buttons jump between. Lines in `[square brackets]` show in amber as stage directions. Replaced scripts are kept under **Recent scripts**, so nothing is lost.
+
+## Reading guide and mirror
+
+- **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed. When the line gets low, the page glides up and the line carries on near the top.
+- **Red line, fixed**: the classic style; the line stays put and the text scrolls under it. Switch with the **Line** button in the toolbar. Speed, rewind and the watch work the same in both.
+- **Mirror** flips the text for beam-splitter glass. The 3-2-1 countdown and the on-screen messages flip too. The setting is remembered on that device.
 
 ## Watch controls
 
@@ -82,7 +88,7 @@ Press START on the watch to test.
 ```
 cd test
 npm install
-node e2e.js           # 22 checks: paste, .docx, phone send, every watch command, pairing, keyboard, mirror
+node e2e.js           # 27 checks: paste, Word, PDF, phone send, every watch command, pairing, keyboard, red line, mirror
 node mock-supabase.js # then open http://localhost:8787 to try it by hand
 ```
 

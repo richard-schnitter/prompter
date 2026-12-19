@@ -6,7 +6,7 @@
   // ---------------------------------------------------------------- settings
   const DEFAULTS = {
     fontSize: 64, column: 80, mirror: false, speed: 5,
-    readLine: 0.3, countdown: true, pauseOnRewind: true, code: ""
+    readLine: 0.3, guide: "moving", countdown: true, pauseOnRewind: true, code: ""
   };
   // First run: pick a text size that suits the screen (about 9 words a line on an iPad, fewer on a phone).
   DEFAULTS.fontSize = Math.round(Math.max(30, Math.min(72, Math.min(innerWidth, innerHeight * 1.6) / 16)));
@@ -148,7 +148,9 @@
   // ---------------------------------------------------------------- prompting
   const stage = $("stage"), scroller = $("scroller"), scriptEl = $("script"), mirrorEl = $("mirror");
   let paras = [];          // <p> elements that can be jumped to
-  let offset = 0;          // px scrolled
+  let offset = 0;          // reading position in px (what speed, rewind and next act on)
+  let view = 0;            // how far the page is scrolled; equals offset when the red line is fixed
+  let viewAnim = null;     // page-turn animation for the moving red line
   let velocity = 0;        // current px/s (eased)
   let playing = false;
   let anim = null;         // {from, to, start, dur}
@@ -183,8 +185,9 @@
     scriptEl.style.setProperty("--col", settings.column + "%");
     scriptEl.style.paddingTop = readLineY() + "px";
     scriptEl.style.paddingBottom = stage.clientHeight + "px";
-    $("readLine").style.top = readLineY() + "px";
+    $("guideBtn").textContent = settings.guide === "moving" ? "Line: moving" : "Line: fixed";
     mirrorEl.classList.toggle("flipped", settings.mirror);
+    stage.classList.toggle("mirrored", settings.mirror); // countdown and messages flip too, so they read right on the glass
     $("mirrorBtn").classList.toggle("on", settings.mirror);
     $("speedOut").textContent = settings.speed;
     offset = Math.min(offset, maxOffset());
@@ -199,7 +202,10 @@
   }
 
   function render() {
-    scroller.style.transform = "translate3d(0," + (-offset) + "px,0)";
+    const v = settings.guide === "moving" ? view : offset;
+    scroller.style.transform = "translate3d(0," + (-v) + "px,0)";
+    // The red line sits just under the line of text being read.
+    $("readLine").style.top = (offset + readLineY() - v + settings.fontSize * 1.32) + "px";
     const max = maxOffset();
     $("progressFill").style.width = (max ? (offset / max) * 100 : 0) + "%";
   }
@@ -220,16 +226,43 @@
       if (offset >= maxOffset()) { offset = maxOffset(); if (playing) { pause(); flash("End of script"); } }
     }
     if (offset < 0) offset = 0;
+    followView(t);
     render();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
+  // Moving red line: the text stays still and the line travels down it. When the line gets
+  // low on the screen the page turns (glides up) so the line is near the top again.
+  function followView(t) {
+    if (settings.guide !== "moving") { view = offset; viewAnim = null; return; }
+    const H = stage.clientHeight;
+    const lineY = offset + readLineY() - view;
+    if (!viewAnim && (lineY > H * 0.68 || lineY < H * 0.05)) {
+      viewAnim = { from: view, to: Math.max(0, offset + readLineY() - H * 0.12), start: t, dur: 650 };
+    }
+    if (viewAnim) {
+      const k = Math.min(1, (t - viewAnim.start) / viewAnim.dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      view = viewAnim.from + (viewAnim.to - viewAnim.from) * e;
+      if (k >= 1) viewAnim = null;
+    }
+  }
+
+  // Manual scrolling moves the text under the line, so the line keeps its place on screen.
+  function scrollBy(newOffset) {
+    newOffset = Math.max(0, Math.min(maxOffset(), newOffset));
+    view += newOffset - offset;
+    offset = newOffset;
+    viewAnim = null;
+    render();
+  }
+
   function jumpTo(target, animate = true) {
     target = Math.max(0, Math.min(maxOffset(), target));
     velocity = 0;
     if (animate) anim = { from: offset, to: target, start: performance.now(), dur: 350 };
-    else { anim = null; offset = target; }
+    else { anim = null; offset = target; view = target; viewAnim = null; }
   }
 
   function setPlayingUI() {
@@ -337,6 +370,11 @@
   $("narrowerBtn").onclick = () => { const p = keepPlace(); settings.column = Math.max(40, settings.column - 6); saveSettings(); applyLayout(); p(); };
   $("mirrorBtn").onclick = () => { settings.mirror = !settings.mirror; saveSettings(); applyLayout(); };
   $("topBtn").onclick = () => toTop();
+  $("guideBtn").onclick = () => {
+    settings.guide = settings.guide === "moving" ? "fixed" : "moving";
+    saveSettings(); view = offset; viewAnim = null; applyLayout();
+    flash(settings.guide === "moving" ? "Red line moves, page turns" : "Red line fixed, text scrolls");
+  };
   const canFull = !!(document.documentElement.requestFullscreen);
   $("fullBtn").hidden = !canFull || window.matchMedia("(display-mode: standalone)").matches;
   $("fullBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
@@ -347,7 +385,7 @@
     const i = currentPara();
     const into = offset - paraTarget(i);
     const h = paras[i].offsetHeight || 1;
-    return () => { offset = paraTarget(i) + (into / h) * paras[i].offsetHeight; render(); };
+    return () => { offset = paraTarget(i) + (into / h) * paras[i].offsetHeight; view = offset; viewAnim = null; render(); };
   }
   window.addEventListener("resize", () => { if (!$("prompt").hidden) { const p = keepPlace(); applyLayout(); p(); } });
 
@@ -367,14 +405,14 @@
     if (!drag) return;
     const dy = e.clientY - drag.y;
     if (Math.abs(dy) > 8) drag.moved = true;
-    if (drag.moved) { anim = null; velocity = 0; offset = Math.max(0, Math.min(maxOffset(), drag.start - dy)); render(); }
+    if (drag.moved) { anim = null; velocity = 0; scrollBy(drag.start - dy); }
   });
   stage.addEventListener("pointerup", () => {
     if (drag && !drag.moved) { toggle(); }
     drag = null; showToolbar();
   });
   stage.addEventListener("pointercancel", () => { drag = null; });
-  stage.addEventListener("wheel", (e) => { e.preventDefault(); anim = null; offset = Math.max(0, Math.min(maxOffset(), offset + e.deltaY)); render(); }, { passive: false });
+  stage.addEventListener("wheel", (e) => { e.preventDefault(); anim = null; scrollBy(offset + e.deltaY); }, { passive: false });
 
   // keyboards and Bluetooth presentation clickers
   document.addEventListener("keydown", (e) => {
@@ -477,5 +515,5 @@
   }
 
   // exposed for automated tests
-  window.__prompter = { command, get offset() { return offset; }, get playing() { return playing; }, settings, setScript };
+  window.__prompter = { command, get offset() { return offset; }, get view() { return view; }, get playing() { return playing; }, settings, setScript };
 })();

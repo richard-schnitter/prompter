@@ -52,8 +52,15 @@ async function watchPress(code, cmd, n) {
     await pad.waitForFunction(() => document.getElementById("editor").value.includes("Welcome back"));
     const fromDocx = await pad.inputValue("#editor");
     check(".docx file is read in the browser", fromDocx === "Welcome back to the channel.\n[LOOK AT CAMERA 2]\nToday we are lighting a portrait with one light.\nLet us get into it.", JSON.stringify(fromDocx));
+    await pad.setInputFiles("#fileInput", path.join(__dirname, "sample.pdf"));
+    await pad.waitForFunction(() => document.getElementById("editor").value.includes("forty five"), null, { timeout: 8000 }).catch(() => {});
+    const fromPdf = await pad.inputValue("#editor");
+    check("PDF: text read, picture and page number skipped, wrapped lines joined",
+      fromPdf === "Welcome back to the channel. Today we are lighting a portrait with one soft light, and I will show you exactly where it goes.\n[LOOK AT CAMERA 2]\nThe key light sits about forty five degrees to the side and a little above the eye line of the presenter.", JSON.stringify(fromPdf));
+    await pad.setInputFiles("#fileInput", path.join(__dirname, "sample.docx"));
+    await pad.waitForFunction(() => document.getElementById("editor").value.startsWith("Welcome back to the channel.\n"));
     const recent = await pad.$$eval("#recentList li", (els) => els.length);
-    check("replaced scripts are kept under Recent", recent >= 2, recent + " recent");
+    check("replaced scripts are kept under Recent", recent >= 3, recent + " recent");
     if (SHOTS) await pad.screenshot({ path: SHOTS + "/1-ipad-script-screen.png" });
 
     // ---------- 3. Phone sends a script via QR link
@@ -125,7 +132,34 @@ async function watchPress(code, cmd, n) {
     await sleep(200);
     check("space bar pauses", !(await pad.evaluate(() => window.__prompter.playing)));
 
-    // ---------- 7. Mirror
+    // ---------- 7. Red line
+    await pad.evaluate(() => window.__prompter.command("top"));
+    await sleep(600);
+    const lineAt = () => pad.evaluate(() => parseFloat(document.getElementById("readLine").style.top));
+    await pad.evaluate(() => { window.__prompter.settings.countdown = false; window.__prompter.settings.speed = 8; window.__prompter.command("play"); });
+    await sleep(600);
+    const l0 = await lineAt();
+    const v0 = await pad.evaluate(() => window.__prompter.view);
+    await sleep(900);
+    const l1 = await lineAt();
+    const v1 = await pad.evaluate(() => window.__prompter.view);
+    check("moving mode: text stays still while the red line moves down", Math.abs(v1 - v0) < 1 && l1 > l0 + 40, "line " + Math.round(l0) + " → " + Math.round(l1) + ", page " + Math.round(v0) + " → " + Math.round(v1));
+    await pad.evaluate(() => { window.__prompter.settings.speed = 20; });
+    await sleep(3500);
+    const v2 = await pad.evaluate(() => window.__prompter.view);
+    const l2 = await lineAt();
+    const H = await pad.evaluate(() => document.getElementById("stage").clientHeight);
+    check("moving mode: the page turns and the line stays on screen", v2 > 0 && l2 > 0 && l2 < H * 0.8, "page " + Math.round(v2) + ", line " + Math.round(l2) + " of " + H);
+    if (SHOTS) await pad.screenshot({ path: SHOTS + "/5-ipad-red-line.png" });
+    await pad.$eval("#guideBtn", (b) => b.click());
+    await sleep(500);
+    const f1 = await lineAt(); await sleep(600); const f2 = await lineAt();
+    const vo = await pad.evaluate(() => Math.abs(window.__prompter.view - window.__prompter.offset) < 1);
+    check("fixed mode: red line stays put and the text scrolls", vo && Math.abs(f2 - f1) < 1, Math.round(f1) + " / " + Math.round(f2));
+    await pad.$eval("#guideBtn", (b) => b.click());
+    await pad.evaluate(() => window.__prompter.command("pause"));
+
+    // ---------- 8. Mirror
     await pad.click("#mirrorBtn");
     check("mirror flips the text", await pad.evaluate(() => getComputedStyle(document.getElementById("mirror")).transform.startsWith("matrix(-1")));
     await pad.click("#mirrorBtn");

@@ -78,6 +78,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 #mirror { position: absolute; inset: 0; }
 #mirror.flipped { transform: scaleX(-1); }
+#stage.mirrored #countdown { transform: scaleX(-1); }
+#stage.mirrored #flash { transform: translateX(-50%) scaleX(-1); }
 #scroller { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
 #script {
   margin: 0 auto; width: var(--col, 80%);
@@ -88,10 +90,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #script p.blank { height: .4em; margin: 0; }
 #script .end { color: #555; font-size: .5em; text-align: center; padding-top: 1em; }
 
-#readLine { position: absolute; left: 0; right: 0; height: 0; pointer-events: none; }
-#readLine .tri { position: absolute; top: -14px; width: 0; height: 0; border-top: 14px solid transparent; border-bottom: 14px solid transparent; }
-#readLine .tri.left { left: 6px; border-left: 22px solid var(--accent); }
-#readLine .tri.right { right: 6px; border-right: 22px solid var(--accent); }
+#readLine {
+  position: absolute; left: 0; right: 0; height: 3px; margin-top: -1px; pointer-events: none;
+  background: #ff2d2d; box-shadow: 0 0 14px rgba(255, 45, 45, .75);
+}
 
 #flash {
   position: absolute; left: 50%; top: 18px; transform: translateX(-50%);

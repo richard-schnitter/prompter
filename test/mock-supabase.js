@@ -11,7 +11,7 @@ const { WebSocketServer } = require("ws");
 const PORT = Number(process.argv[2] || 8787);
 const WEB = path.join(__dirname, "..", "web");
 const KEY = "test-anon-key";
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 
 const channels = new Map(); // topic -> Set<ws>
 const log = [];
