@@ -155,7 +155,12 @@ async function watchPress(code, cmd, n) {
     await pad.fill("#pairInput", "abc-234");
     check("code box cleans typing", (await pad.inputValue("#pairInput")) === "ABC234");
     await pad.click("#pairForm button");
-    await pad.waitForFunction(() => document.getElementById("remoteChipText").textContent === "Remote ready");
+    await pad.waitForFunction(() => document.getElementById("remoteChipText").textContent === "Watch connected");
+    await pad.click("#remoteChip2");
+    check("once paired, the Remote screen says Connected and doesn't ask for a code", await pad.evaluate(() =>
+      document.getElementById("remoteStatusText").textContent === "Connected" &&
+      document.getElementById("watchPair").hidden && !document.getElementById("watchPaired").hidden));
+    await pad.evaluate(() => document.getElementById("remoteDialog").close());
     await watchPress("ABC234", "toggle", 7);
     await sleep(400);
     check("after pairing, the watch's code controls the prompter", await pad.evaluate(() => window.__prompter.playing));
@@ -194,6 +199,22 @@ async function watchPress(code, cmd, n) {
     check("fixed mode: red line stays put and the text scrolls", vo && Math.abs(f2 - f1) < 1, Math.round(f1) + " / " + Math.round(f2));
     await pad.$eval("#guideBtn", (b) => b.click());
     await pad.evaluate(() => window.__prompter.command("pause"));
+    await pad.evaluate(() => window.__prompter.command("fwd"));
+    await sleep(1200);
+    const onLetters = await pad.evaluate(() => {
+      const red = document.getElementById("readLine").getBoundingClientRect().top;
+      const fs = window.__prompter.settings.fontSize;
+      const p = [...document.querySelectorAll("#script p:not(.blank)")].find((el) => { const d = red - el.getBoundingClientRect().top; return d >= 0 && d < fs * 1.38; });
+      return p ? (red - p.getBoundingClientRect().top) / fs : -1;
+    });
+    check("a paragraph jump puts the red line on the tops of the letters of its first line", onLetters > 0.15 && onLetters < 0.5, onLetters.toFixed(2) + " of the text size below the line's top");
+
+    // ---------- 7b. The phone's Back button
+    await pad.evaluate(() => history.back());
+    await sleep(600);
+    check("Back while reading goes to the opening screen, not out of the app", await pad.evaluate(() => !document.getElementById("home").hidden && location.pathname.endsWith("/index.html")));
+    await pad.click("#startBtn");
+    await sleep(600);
 
     // ---------- 8. Hiding the controls
     await pad.evaluate(() => window.__prompter.command("pause"));

@@ -15,7 +15,7 @@ import Toybox.WatchUi;
 //   swipe up / down = the text moves on / back; how far follows how far and how fast the finger
 //   went (a small slow swipe nudges it a line, a quick flick sends it further),
 //   tap = play / pause (a tap while the text is scrolling stops it),
-//   swipe left = next paragraph, swipe right = rewind,
+//   swipe right = next paragraph, swipe left = rewind,
 //   touch and hold = show the pairing code again for a few seconds.
 class RemoteDelegate extends WatchUi.InputDelegate {
 
@@ -171,9 +171,9 @@ class RemoteDelegate extends WatchUi.InputDelegate {
 
     function onSwipe(evt) {
         var dir = evt.getDirection();
-        if (dir == WatchUi.SWIPE_LEFT) {
+        if (dir == WatchUi.SWIPE_RIGHT) {
             link.send("fwd");
-        } else if (dir == WatchUi.SWIPE_RIGHT) {
+        } else if (dir == WatchUi.SWIPE_LEFT) {
             link.send("back");
         } else if (dir == WatchUi.SWIPE_UP || dir == WatchUi.SWIPE_DOWN) {
             // Normally onDrag has measured this swipe. In case the watch reported only the swipe,

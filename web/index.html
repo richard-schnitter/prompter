@@ -104,12 +104,18 @@ Tip: put stage directions in [square brackets] and they show in a different colo
     <p class="status-line"><span class="dot"></span> <span id="remoteStatusText">Connecting…</span></p>
 
     <h3>Garmin watch</h3>
-    <p>Open <b>Prompter Remote</b> on the watch and type the code it shows:</p>
-    <form id="pairForm" class="pair">
-      <input id="pairInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
-      <button type="submit">Pair</button>
-    </form>
-    <p class="small">Paired code: <b id="codeOut">——</b>. You only do this once.</p>
+    <div id="watchPaired" hidden>
+      <p>Paired with code <b id="codeOut">——</b>.</p>
+      <p class="small"><button id="repairBtn" class="link" type="button">Pair a different watch</button></p>
+    </div>
+    <div id="watchPair">
+      <p>Open <b>Prompter Remote</b> on the watch and type the code it shows:</p>
+      <form id="pairForm" class="pair">
+        <input id="pairInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+        <button type="submit">Pair</button>
+      </form>
+      <p class="small">You only do this once.</p>
+    </div>
 
     <h3>Send a script from a phone or laptop</h3>
     <div class="qr-row">

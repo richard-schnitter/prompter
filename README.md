@@ -26,10 +26,11 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 
 ## Reading guide and mirror
 
-- **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed. When the line gets low, the page glides up and the line carries on near the top.
+- **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed, running along the tops of the letters of the line being read (a paragraph jump puts it on the tops of its first line). When the line gets low, the page glides up and the line carries on near the top.
 - **Red line, fixed**: the classic style; the line stays put and the text scrolls under it. Switch with the **Line** button in the toolbar. Speed, rewind and the watch work the same in both.
 - **Roll-in**: when he starts from the top, the text glides up from the bottom of the screen and settles into reading speed a little before the first line reaches the reading line. There is no count-in.
 - **Start and end**: the top of the script is 3 blank lines above the first line (that's where **Top** goes). At the end the red line runs on 5 lines past the last line of text, with the page scrolling along as usual, then it stops.
+- **Back**: the phone's Back button (or a swipe back) goes from reading to the opening screen, not out of the app.
 - **Mirror** flips the text for beam-splitter glass. The on-screen messages flip too. The setting is remembered on that device.
 - **Controls fade** 1 second after reading starts, and 2.5 seconds after a touch while reading.
 - **Hiding the controls**: tap **▾ Hide**, swipe down on the control bar, or press H. A small handle stays at the bottom; tap it to bring them back. Tapping the text still plays and pauses while they're hidden. The choice is remembered.
@@ -54,7 +55,7 @@ The touchscreen works like a trackpad, anywhere on the screen:
 | --- | --- |
 | swipe up / down | Scroll on / back. How far follows the swipe: a small slow swipe nudges the text about half a line to a line, a long one about 5 lines, and a quick flick up to two and a half times further. It eases to a stop; more swipes the same way add up. Then it reads on from the new place, except after a swipe back up while paused: then it waits for play. |
 | tap | Play / pause. A tap while the text is scrolling stops it there and pauses. |
-| swipe left / right | Next paragraph / rewind |
+| swipe right / left | Next paragraph / rewind |
 | touch and hold | Show the pairing code again for 10 seconds, e.g. to pair another iPad |
 
 Speed is set on the iPad or phone running the prompter (the watch has no speed control).
@@ -103,8 +104,9 @@ When you change any web file, bump `VERSION` in `web/sw.js` so installed copies 
 
 ### 4. Pair (once)
 
-Open **Prompter Remote** on the watch: it shows a 6-character code. On the iPad tap **Remote** and type that code, then **Pair**.
-Press START on the watch to test.
+Open **Prompter Remote** on the watch: it shows a 6-character code. On the phone or iPad tap **Remote** and type that code, then **Pair**.
+Press START on the watch to test. From then on the Remote screen just says **Connected** (with a link to
+pair a different watch), and the button at the top reads **Watch connected**.
 
 ## Testing locally
 

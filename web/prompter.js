@@ -6,7 +6,7 @@
   // ---------------------------------------------------------------- settings
   const DEFAULTS = {
     fontSize: 64, column: 80, mirror: false, speed: 5,
-    readLine: 0.3, guide: "moving", rollIn: true, toolbarHidden: false, pauseOnRewind: true, code: ""
+    readLine: 0.3, guide: "moving", rollIn: true, toolbarHidden: false, pauseOnRewind: true, code: "", paired: false
   };
   // First run: pick a text size that suits the screen (about 9 words a line on an iPad, fewer on a phone).
   DEFAULTS.fontSize = Math.round(Math.max(30, Math.min(72, Math.min(innerWidth, innerHeight * 1.6) / 16)));
@@ -165,15 +165,31 @@
   const LEAD_LINES = 3;    // blank lines the reading line may sit above the first line
   const END_LINES = 5;     // lines the reading line runs on past the last line of text before it stops
   function lineH() { return settings.fontSize * 1.38; }
+  // How far below the top of a line of text the tops of its capital letters sit. The red line is drawn
+  // there, touching the letters: a line is read while the red line is on it. Measured from the real font.
+  let letterTopPx = 0;
+  function measureLetterTop() {
+    let v = settings.fontSize * 0.3;
+    try {
+      const cs = getComputedStyle(scriptEl);
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = cs.fontWeight + " " + settings.fontSize + "px " + cs.fontFamily;
+      const m = ctx.measureText("HETN");
+      if (m.fontBoundingBoxAscent > 0 && m.actualBoundingBoxAscent > 0) {
+        v = (lineH() - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent + 1;
+      }
+    } catch { /* keep the estimate */ }
+    letterTopPx = v;
+  }
   function readLineY() { return stage.clientHeight * settings.readLine; }
   // Top: the reading line sits LEAD_LINES blank lines above the first line of the script.
   function minOffset() { return -LEAD_LINES * lineH(); }
-  // End: the reading line runs on END_LINES lines past the last line of text, and the page keeps
-  // scrolling with it (the red line keeps its usual place on screen), then it stops.
+  // End: the red line runs on END_LINES lines past the bottom of the last line of text, and the page
+  // keeps scrolling with it (the red line keeps its usual place on screen), then it stops.
   function maxOffset() {
     if (!paras.length) return 0;
     const last = paras[paras.length - 1];
-    return Math.max(0, last.offsetTop + last.offsetHeight + (END_LINES - 1) * lineH() - readLineY());
+    return Math.max(0, last.offsetTop + last.offsetHeight + END_LINES * lineH() - letterTopPx - readLineY());
   }
   function clampOffset(o) { return Math.max(minOffset(), Math.min(maxOffset(), o)); }
   function targetSpeed() { return settings.speed * settings.fontSize * 0.22; }
@@ -198,6 +214,7 @@
 
   function applyLayout() {
     scriptEl.style.setProperty("--fs", settings.fontSize + "px");
+    measureLetterTop();
     scriptEl.style.setProperty("--col", settings.column + "%");
     scriptEl.style.paddingTop = readLineY() + "px";
     scriptEl.style.paddingBottom = stage.clientHeight + "px";
@@ -220,8 +237,8 @@
   function render() {
     const v = view;
     scroller.style.transform = "translate3d(0," + (-v) + "px,0)";
-    // The red line sits just under the line of text being read.
-    $("readLine").style.top = (offset + readLineY() - v + settings.fontSize * 1.32) + "px";
+    // The red line runs along the tops of the letters of the line being read.
+    $("readLine").style.top = (offset + readLineY() - v + letterTopPx) + "px";
     const max = maxOffset();
     $("progressFill").style.width = (max ? Math.max(0, offset / max) * 100 : 0) + "%";
   }
@@ -425,17 +442,23 @@
     jumpTo(minOffset(), false);
     pause();
     lockScreen();
+    // The reading screen gets its own step in the browser history, so the phone's Back button
+    // (or a swipe back) returns to the opening screen instead of leaving the app.
+    if (!(history.state && history.state.prompting)) history.pushState({ prompting: true }, "");
   }
-  function stopPrompting() {
+  function stopPrompting(fromBack) {
     glideLeft = 0; glideWasPlaying = false;
     pause();
     $("prompt").hidden = true;
     $("home").hidden = false;
     if (wakeLock) { wakeLock.release(); wakeLock = null; }
     if (document.fullscreenElement) document.exitFullscreen();
+    if (fromBack !== true && history.state && history.state.prompting) history.back();
   }
+  window.addEventListener("popstate", () => { if (!$("prompt").hidden) stopPrompting(true); });
+  if (history.state && history.state.prompting) history.replaceState(null, "");
   $("startBtn").onclick = startPrompting;
-  $("editBtn").onclick = stopPrompting;
+  $("editBtn").onclick = () => stopPrompting();
 
   // toolbar
   $("playBtn").onclick = () => toggle();
@@ -538,10 +561,10 @@
   function setRemoteStatus(s) {
     remoteStatus = s;
     document.querySelectorAll(".chip .dot, .status-line .dot").forEach((d) => { d.className = "dot " + s; });
-    $("remoteChipText").textContent = STATUS_TEXT[s];
+    $("remoteChipText").textContent = s === "online" && settings.paired ? "Watch connected" : STATUS_TEXT[s];
     document.querySelectorAll(".chipText").forEach((el) => { el.textContent = s === "online" ? "Remote" : STATUS_TEXT[s]; });
     $("remoteStatusText").textContent = s === "online"
-      ? "Connected. Watch and phone commands will arrive here."
+      ? (settings.paired ? "Connected" : "Ready. Pair your watch below.")
       : s === "connecting" ? "Connecting to the remote link…" : s === "error" ? "Couldn't join the remote channel. Check config.js." : "Off";
   }
 
@@ -551,6 +574,7 @@
       const key = payload.c + ":" + (payload.n || "");
       if (payload.n && key === lastRemote.key && Date.now() - lastRemote.at < 5000) return;
       lastRemote = { key, at: Date.now() };
+      if (!settings.paired) { settings.paired = true; saveSettings(); setRemoteStatus(remoteStatus); showPairState(); }   // only the watch sends commands
       command(payload.c);
     } else if (event === "script" && payload && typeof payload.text === "string") {
       const ok = setScript(payload.text);
@@ -583,12 +607,20 @@
     } catch { $("qr").textContent = ""; }
   }
 
+  // Once a watch is paired the dialog just says so; the code box only comes back to pair another watch.
+  function showPairState(askForCode) {
+    const paired = settings.paired && !askForCode;
+    $("watchPaired").hidden = !paired;
+    $("watchPair").hidden = paired;
+  }
   function openRemote() {
     $("remoteOff").hidden = isConfigured();
     $("remoteOn").hidden = !isConfigured();
     $("pairInput").value = "";
+    showPairState();
     $("remoteDialog").showModal();
   }
+  $("repairBtn").onclick = () => { showPairState(true); $("pairInput").focus(); };
   $("remoteChip").onclick = openRemote;
   $("remoteChip2").onclick = openRemote;
   $("phoneBtn").onclick = () => {
@@ -599,7 +631,7 @@
     e.preventDefault();
     const code = normaliseCode($("pairInput").value);
     if (code.length !== 6) { toast("The code is 6 characters — check the watch screen."); return; }
-    settings.code = code; saveSettings();
+    settings.code = code; settings.paired = true; saveSettings();
     connectRelay();
     $("remoteDialog").close();
     toast("Paired with code " + code + " ✓ — press START on the watch to test.", 4000);
