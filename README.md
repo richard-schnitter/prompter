@@ -55,7 +55,7 @@ The touchscreen works like a trackpad, anywhere on the screen:
 | --- | --- |
 | swipe up / down | Scroll on / back. How far follows the swipe: a small slow swipe nudges the text about half a line to a line, a long one about 5 lines, and a quick flick up to two and a half times further. It eases to a stop; more swipes the same way add up. Then it reads on from the new place, except after a swipe back up while paused: then it waits for play. |
 | tap | Play / pause. A tap while the text is scrolling stops it there and pauses. |
-| swipe right / left | Next paragraph / rewind |
+| swipe left / right | Next paragraph / rewind (finger moving left goes on, like turning a page) |
 | touch and hold | Show the pairing code again for 10 seconds, e.g. to pair another iPad |
 
 Speed is set on the iPad or phone running the prompter (the watch has no speed control).
