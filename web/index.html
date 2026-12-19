@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Prompter">
+  <meta name="theme-color" content="#000000">
+  <title>Prompter</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ============ SCRIPT SCREEN ============ -->
+<section id="home" class="screen">
+  <header class="bar">
+    <h1>Prompter</h1>
+    <button id="remoteChip" class="chip" type="button"><span class="dot"></span><span id="remoteChipText">Remote</span></button>
+  </header>
+
+  <div class="load-row">
+    <button id="pasteBtn" class="big primary" type="button">
+      <span class="big-icon">📋</span><span>Paste script</span>
+    </button>
+    <button id="openBtn" class="big" type="button">
+      <span class="big-icon">📄</span><span>Open file</span>
+    </button>
+    <button id="phoneBtn" class="big" type="button">
+      <span class="big-icon">📱</span><span>Send from phone</span>
+    </button>
+    <input id="fileInput" type="file" accept=".txt,.md,.markdown,.docx,.text,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  </div>
+
+  <p id="loadHint" class="hint">Copy the script anywhere (Google Docs, Notes, Word, email) then tap <b>Paste script</b>. You can also drop a .docx or .txt file on this page.</p>
+
+  <div class="editor-wrap">
+    <textarea id="editor" spellcheck="false" placeholder="Your script appears here. You can also type or edit it directly.
+
+Tip: put stage directions in [square brackets] and they show in a different colour."></textarea>
+    <div class="editor-meta">
+      <span id="stats">0 words</span>
+      <button id="clearBtn" class="link" type="button">Clear</button>
+    </div>
+  </div>
+
+  <button id="startBtn" class="start" type="button">▶&nbsp; Start prompting</button>
+
+  <div id="recentWrap" class="recent" hidden>
+    <h2>Recent scripts</h2>
+    <ul id="recentList"></ul>
+  </div>
+</section>
+
+<!-- ============ PROMPTING SCREEN ============ -->
+<section id="prompt" class="screen" hidden>
+  <div id="stage">
+    <div id="mirror">
+      <div id="scroller"><div id="script"></div></div>
+    </div>
+    <div id="readLine"><span class="tri left"></span><span class="tri right"></span></div>
+    <div id="flash" aria-live="polite"></div>
+    <div id="countdown"></div>
+    <div id="progress"><div id="progressFill"></div></div>
+  </div>
+
+  <div id="toolbar" class="toolbar">
+    <button id="editBtn" type="button" title="Back to script">✕ Edit</button>
+    <div class="group">
+      <button id="slowerBtn" type="button" title="Slower (↓)">−</button>
+      <span class="readout">Speed <b id="speedOut">5</b></span>
+      <button id="fasterBtn" type="button" title="Faster (↑)">+</button>
+    </div>
+    <button id="playBtn" class="play" type="button" title="Play / pause (space)">▶</button>
+    <div class="group">
+      <button id="smallerBtn" type="button" title="Smaller text">A−</button>
+      <button id="biggerBtn" type="button" title="Bigger text">A+</button>
+    </div>
+    <div class="group">
+      <button id="narrowerBtn" type="button" title="Narrower column">⇥⇤</button>
+      <button id="widerBtn" type="button" title="Wider column">⇤⇥</button>
+    </div>
+    <button id="mirrorBtn" type="button" title="Mirror for beam-splitter glass">Mirror</button>
+    <button id="topBtn" type="button" title="Back to the top">⤒ Top</button>
+    <button id="fullBtn" type="button" title="Full screen">⛶</button>
+    <button id="remoteChip2" class="chip" type="button"><span class="dot"></span><span class="chipText">Remote</span></button>
+  </div>
+</section>
+
+<!-- ============ REMOTE DIALOG ============ -->
+<dialog id="remoteDialog">
+  <form method="dialog" class="dialog-close"><button type="submit" aria-label="Close">✕</button></form>
+  <h2>Remote</h2>
+  <div id="remoteOff" hidden>
+    <p>The remote link isn't set up yet. Add the Supabase URL and key to <code>config.js</code> (see the README). Everything else works without it.</p>
+  </div>
+  <div id="remoteOn">
+    <p class="status-line"><span class="dot"></span> <span id="remoteStatusText">Connecting…</span></p>
+
+    <h3>Garmin watch</h3>
+    <p>Open <b>Prompter Remote</b> on the watch and type the code it shows:</p>
+    <form id="pairForm" class="pair">
+      <input id="pairInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+      <button type="submit">Pair</button>
+    </form>
+    <p class="small">Paired code: <b id="codeOut">——</b>. You only do this once.</p>
+
+    <h3>Send a script from a phone or laptop</h3>
+    <div class="qr-row">
+      <div id="qr"></div>
+      <div>
+        <p>Scan with the phone camera, paste the script there and tap Send. It appears here straight away.</p>
+        <p class="small"><a id="sendLink" target="_blank" rel="noopener"></a></p>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<div id="dropOverlay" hidden><div>Drop to load the script</div></div>
+<div id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="relay.js"></script>
+<script src="scriptfile.js"></script>
+<script src="prompter.js"></script>
+</body>
+</html>

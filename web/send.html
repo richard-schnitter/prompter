@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Send to Prompter</title>
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    #send { max-width: 640px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
+    #send h1 { font-size: 24px; margin: 0; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #text { min-height: 40vh; }
+    #status { min-height: 24px; font-weight: 600; }
+    #status.ok { color: var(--good); } #status.bad { color: var(--bad); } #status.wait { color: var(--warn); }
+    .codebox { display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+<section id="send">
+  <header class="bar">
+    <h1>Send to Prompter</h1>
+    <span class="chip"><span id="dot" class="dot"></span><span id="codeLabel">—</span></span>
+  </header>
+
+  <form id="codeForm" class="pair" hidden>
+    <input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE">
+    <button type="submit">Connect</button>
+  </form>
+  <p id="codeHelp" class="hint" hidden>Type the code shown under <b>Remote</b> on the prompter.</p>
+
+  <div class="row">
+    <button id="pasteBtn" class="big primary" type="button"><span class="big-icon">📋</span><span>Paste</span></button>
+    <button id="openBtn" class="big" type="button"><span class="big-icon">📄</span><span>Open file</span></button>
+    <input id="fileInput" type="file" accept=".txt,.md,.markdown,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+  </div>
+
+  <textarea id="text" spellcheck="false" placeholder="Paste or type the script here"></textarea>
+  <div class="editor-meta"><span id="stats">0 words</span></div>
+
+  <button id="sendBtn" class="start" type="button" disabled>Send to prompter ➜</button>
+  <p id="status" aria-live="polite"></p>
+</section>
+<div id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="relay.js"></script>
+<script src="scriptfile.js"></script>
+<script src="send.js"></script>
+</body>
+</html>

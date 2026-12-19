@@ -1,0 +1,138 @@
+// End-to-end test: iPad prompter + phone sender + simulated Garmin watch requests,
+// all against the local mock of Supabase Realtime.
+// Usage: node e2e.js [screenshotDir]
+const { chromium, devices } = require("playwright");
+const { spawn } = require("child_process");
+const path = require("path");
+
+const PORT = 8799;
+const BASE = "http://localhost:" + PORT;
+const SHOTS = process.argv[2];
+let failures = 0;
+function check(name, ok, extra) {
+  console.log((ok ? "PASS " : "FAIL ") + name + (extra !== undefined ? "  (" + extra + ")" : ""));
+  if (!ok) failures++;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Exactly what the watch app sends (RemoteLink.post).
+async function watchPress(code, cmd, n) {
+  const res = await fetch(BASE + "/realtime/v1/api/broadcast", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: "test-anon-key" },
+    body: JSON.stringify({ messages: [{ topic: "tp-" + code, event: "cmd", payload: { c: cmd, n } }] })
+  });
+  return res.status;
+}
+
+(async () => {
+  const server = spawn("node", [path.join(__dirname, "mock-supabase.js"), String(PORT)], { stdio: "inherit" });
+  await sleep(600);
+  const browser = await chromium.launch();
+  try {
+    // ---------- iPad prompter
+    const ipad = await browser.newContext({ ...devices["iPad Pro 11 landscape"], permissions: ["clipboard-read", "clipboard-write"], deviceScaleFactor: 1 });
+    const pad = await ipad.newPage();
+    pad.on("pageerror", (e) => check("no JS errors on prompter", false, e.message));
+    await pad.goto(BASE + "/index.html");
+    await pad.waitForFunction(() => document.getElementById("remoteChipText").textContent === "Remote ready", null, { timeout: 5000 });
+    check("prompter joins the remote channel", true);
+    const code = await pad.evaluate(() => window.__prompter.settings.code);
+    check("prompter has a 6-character code", /^[A-Z2-9]{6}$/.test(code), code);
+
+    // ---------- 1. Paste button
+    await pad.evaluate(() => navigator.clipboard.writeText("## Intro\r\n\r\n\r\n**Hi everyone**, welcome back.   \r\nToday: soft light."));
+    await pad.click("#pasteBtn");
+    await pad.waitForFunction(() => document.getElementById("editor").value.length > 0, null, { timeout: 3000 }).catch(() => {});
+    const pasted = await pad.inputValue("#editor");
+    check("Paste button loads and cleans clipboard text", pasted === "Intro\n\nHi everyone, welcome back.\nToday: soft light.", JSON.stringify(pasted));
+
+    // ---------- 2. Word file
+    await pad.setInputFiles("#fileInput", path.join(__dirname, "sample.docx"));
+    await pad.waitForFunction(() => document.getElementById("editor").value.includes("Welcome back"));
+    const fromDocx = await pad.inputValue("#editor");
+    check(".docx file is read in the browser", fromDocx === "Welcome back to the channel.\n[LOOK AT CAMERA 2]\nToday we are lighting a portrait with one light.\nLet us get into it.", JSON.stringify(fromDocx));
+    const recent = await pad.$$eval("#recentList li", (els) => els.length);
+    check("replaced scripts are kept under Recent", recent >= 2, recent + " recent");
+    if (SHOTS) await pad.screenshot({ path: SHOTS + "/1-ipad-script-screen.png" });
+
+    // ---------- 3. Phone sends a script via QR link
+    const phoneCtx = await browser.newContext({ ...devices["iPhone 14"] });
+    const phone = await phoneCtx.newPage();
+    phone.on("pageerror", (e) => check("no JS errors on send page", false, e.message));
+    await phone.goto(BASE + "/send.html?c=" + code);
+    await phone.waitForFunction(() => document.getElementById("status").textContent.includes("Prompter found"), null, { timeout: 5000 });
+    check("phone finds the prompter", true);
+    const longScript = Array.from({ length: 40 }, (_, i) => "Paragraph " + (i + 1) + ". " + "This is a line the presenter reads out loud to camera. ".repeat(3)).join("\n");
+    await phone.fill("#text", longScript);
+    await phone.click("#sendBtn");
+    await phone.waitForFunction(() => document.getElementById("status").textContent.includes("On the prompter"), null, { timeout: 5000 });
+    check("phone gets confirmation from the prompter", true, await phone.textContent("#status"));
+    const received = await pad.inputValue("#editor");
+    check("script from phone appears on the iPad", received.startsWith("Paragraph 1.") && received.includes("Paragraph 40."));
+    if (SHOTS) await phone.screenshot({ path: SHOTS + "/4-phone-send-page.png" });
+
+    // ---------- 4. Watch commands
+    check("watch request accepted", (await watchPress(code, "toggle", 1)) === 202);
+    await pad.waitForFunction(() => !document.getElementById("prompt").hidden);
+    check("START on the watch opens the prompter", true);
+    await sleep(3200); // 3-2-1 countdown
+    const o1 = await pad.evaluate(() => window.__prompter.offset);
+    await sleep(1000);
+    const o2 = await pad.evaluate(() => window.__prompter.offset);
+    check("text scrolls after the countdown", (await pad.evaluate(() => window.__prompter.playing)) && o2 > o1 + 30, Math.round(o1) + " → " + Math.round(o2));
+
+    await watchPress(code, "faster", 2);
+    await sleep(300);
+    check("UP makes it faster", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
+    await watchPress(code, "faster", 2); // duplicate delivery of the same press
+    await sleep(300);
+    check("a repeated delivery is ignored", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
+    await watchPress(code, "slower", 3);
+    await sleep(300);
+    check("DOWN makes it slower", (await pad.evaluate(() => window.__prompter.settings.speed)) === 5);
+    if (SHOTS) await pad.screenshot({ path: SHOTS + "/2-ipad-prompting.png" });
+
+    const before = await pad.evaluate(() => window.__prompter.offset);
+    await watchPress(code, "back", 4);
+    await sleep(700);
+    const after = await pad.evaluate(() => window.__prompter.offset);
+    check("BACK rewinds and pauses", after < before && !(await pad.evaluate(() => window.__prompter.playing)), Math.round(before) + " → " + Math.round(after));
+
+    await watchPress(code, "fwd", 5);
+    await sleep(700);
+    check("hold DOWN jumps to the next paragraph", (await pad.evaluate(() => window.__prompter.offset)) > after);
+    await watchPress(code, "top", 6);
+    await sleep(700);
+    check("hold START goes back to the top", (await pad.evaluate(() => window.__prompter.offset)) < 1);
+
+    // ---------- 5. Pairing to the watch's own code
+    await pad.click("#remoteChip2");
+    if (SHOTS) await pad.screenshot({ path: SHOTS + "/3-ipad-remote-dialog.png" });
+    await pad.fill("#pairInput", "abc-234");
+    check("code box cleans typing", (await pad.inputValue("#pairInput")) === "ABC234");
+    await pad.click("#pairForm button");
+    await pad.waitForFunction(() => document.getElementById("remoteChipText").textContent === "Remote ready");
+    await watchPress("ABC234", "toggle", 7);
+    await sleep(400);
+    check("after pairing, the watch's code controls the prompter", await pad.evaluate(() => window.__prompter.playing || !!document.getElementById("countdown").textContent));
+    await watchPress(code, "pause", 8); // old code no longer listened to
+    await sleep(3400);
+    check("the old code is no longer listened to", await pad.evaluate(() => window.__prompter.playing));
+
+    // ---------- 6. Keyboard / Bluetooth clicker
+    await pad.keyboard.press("Space");
+    await sleep(200);
+    check("space bar pauses", !(await pad.evaluate(() => window.__prompter.playing)));
+
+    // ---------- 7. Mirror
+    await pad.click("#mirrorBtn");
+    check("mirror flips the text", await pad.evaluate(() => getComputedStyle(document.getElementById("mirror")).transform.startsWith("matrix(-1")));
+    await pad.click("#mirrorBtn");
+  } finally {
+    await browser.close();
+    server.kill();
+  }
+  console.log(failures ? failures + " FAILED" : "ALL PASSED");
+  process.exit(failures ? 1 : 0);
+})();

@@ -1,0 +1,97 @@
+# Prompter + Garmin remote
+
+A teleprompter that runs in Safari on an iPad or iPhone (installed to the home screen, no App Store),
+controlled from a Garmin watch.
+
+```
+Garmin watch ──Bluetooth──> iPhone (Garmin Connect app) ──internet──> Supabase Realtime ──> iPad/iPhone prompter
+Phone or laptop "Send to Prompter" page ─────────────────────────────> Supabase Realtime ──> prompter
+```
+
+## Folders
+
+| Folder | What it is |
+| --- | --- |
+| `web/` | The prompter (`index.html`) and the phone send page (`send.html`). Plain HTML/JS, no build step. |
+| `garmin/` | The Connect IQ watch app (Monkey C). |
+| `test/` | A local stand-in for Supabase and an end-to-end test (`node test/e2e.js`). |
+
+## Getting text in (the main complaint about other apps)
+
+1. **Paste**: copy the script anywhere (Google Docs, Notes, Word, email), open the prompter, tap **Paste script**. On a Mac, Universal Clipboard means you can copy on the Mac and paste on the iPad.
+2. **Open file / drag and drop**: `.docx`, `.txt` and `.md` files are read on the device; nothing is uploaded.
+3. **Send from phone**: tap **Send from phone** on the iPad and scan the QR code. The phone page has its own Paste button; tap **Send** and the phone shows "On the prompter ✓" once the iPad has it.
+
+The text is tidied automatically (markdown symbols, extra blank lines, stray spaces). Each line becomes a paragraph, which is what the rewind and next buttons jump between. Lines in `[square brackets]` show in amber as stage directions. Replaced scripts are kept under **Recent scripts**, so nothing is lost.
+
+## Watch controls
+
+| Button | Action |
+| --- | --- |
+| START | Play / pause (3-2-1 countdown when starting from the top) |
+| UP | Faster |
+| DOWN | Slower |
+| BACK | Rewind to the start of the paragraph and pause (press again to go one more back) |
+| hold DOWN | Next paragraph |
+| hold START | Back to the top |
+| hold BACK | Exit the app |
+
+Touch watches also take taps: middle = play/pause, top third = faster, bottom third = slower, swipe right = rewind, swipe left = next.
+
+Every press gives a short buzz, so he knows it registered without looking. **Two long buzzes mean the command did not reach the prompter** (usually the phone's Bluetooth or internet), and the watch screen says why.
+
+Commands take roughly half a second to two seconds to arrive, because Garmin routes every request through the phone. The controls are designed around that: each press is one clear action, not a continuous scrub.
+
+The prompter also accepts a keyboard or a Bluetooth presentation clicker: space = play/pause, ↑/↓ = speed, ← = rewind, → = next, Home = top, M = mirror, Esc = back to the script.
+
+## One-time setup
+
+### 1. Supabase (the free relay)
+
+1. Create a free project at supabase.com.
+2. In **Project Settings → API**, copy the **Project URL** and the **anon public** key (or the publishable key).
+3. Check **Realtime → Settings** allows public channels (on by default). No tables or SQL are needed; only Realtime "broadcast" is used.
+4. Put both values into `web/config.js` and `garmin/source/Config.mc`.
+
+The key is a public key by design. Anyone who has it *and* the 6-character pairing code could send play/pause commands to that prompter, nothing more.
+
+### 2. Host the web app (needs HTTPS)
+
+Any static host works. GitHub Pages: push the repo, then **Settings → Pages**, and serve the `web/` folder
+(or copy its contents to the repository root). Then on the iPad or iPhone, open the URL in Safari → **Share → Add to Home Screen**.
+It then opens full screen like an app and works offline (only the remote link needs internet).
+
+When you change any web file, bump `VERSION` in `web/sw.js` so installed copies update.
+
+### 3. Build and install the watch app
+
+1. Install Visual Studio Code, the **Monkey C** extension and the **Connect IQ SDK** (via the SDK Manager), and create a developer key when prompted.
+2. Open the `garmin/` folder. Open `manifest.xml`, run **Monkey C: Edit Products** and tick his watch model.
+3. **Monkey C: Run** opens the simulator. In the simulator, **Settings → Connection Type** must allow the internet for web requests to work.
+4. **Monkey C: Build for Device**, connect the watch by USB and copy the `.prg` file into `GARMIN/APPS` on the watch.
+   Or publish it privately (as a beta app) on the Connect IQ Store, which avoids the USB step.
+5. On the iPhone, the **Garmin Connect** app must be installed and allowed to run in the background with Bluetooth on.
+
+### 4. Pair (once)
+
+Open **Prompter Remote** on the watch: it shows a 6-character code. On the iPad tap **Remote** and type that code, then **Pair**.
+Press START on the watch to test.
+
+## Testing locally
+
+```
+cd test
+npm install
+node e2e.js           # 22 checks: paste, .docx, phone send, every watch command, pairing, keyboard, mirror
+node mock-supabase.js # then open http://localhost:8787 to try it by hand
+```
+
+The test sends exactly the request the watch makes, to a local copy of the Supabase broadcast API.
+The watch code itself has not yet been compiled (see "Not yet checked").
+
+## Not yet checked
+
+- The Garmin app has not been compiled. Build it in the simulator first; fix anything the compiler reports
+  (most likely a product ID in `manifest.xml` that his SDK version doesn't know).
+- Long-press timing on the watch buttons should be tried on his actual watch.
+- The live Supabase service: everything was tested against a local copy of its broadcast API.

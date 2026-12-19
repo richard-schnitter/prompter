@@ -1,0 +1,481 @@
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const { Relay, makeCode, normaliseCode, isConfigured } = window.PrompterRelay;
+  const { clean, fileToText, titleOf } = window.ScriptFile;
+
+  // ---------------------------------------------------------------- settings
+  const DEFAULTS = {
+    fontSize: 64, column: 80, mirror: false, speed: 5,
+    readLine: 0.3, countdown: true, pauseOnRewind: true, code: ""
+  };
+  // First run: pick a text size that suits the screen (about 9 words a line on an iPad, fewer on a phone).
+  DEFAULTS.fontSize = Math.round(Math.max(30, Math.min(72, Math.min(innerWidth, innerHeight * 1.6) / 16)));
+  const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("tp.settings") || "{}"));
+  const saveSettings = () => localStorage.setItem("tp.settings", JSON.stringify(settings));
+  if (!settings.code) { settings.code = makeCode(); saveSettings(); }
+
+  // ---------------------------------------------------------------- toast / flash
+  let toastTimer;
+  function toast(msg, ms = 2600) {
+    const t = $("toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  }
+  let flashTimer;
+  function flash(msg) {
+    const f = $("flash");
+    f.textContent = msg; f.classList.add("show");
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => f.classList.remove("show"), 1100);
+  }
+
+  // ---------------------------------------------------------------- script storage
+  const editor = $("editor");
+  editor.value = localStorage.getItem("tp.current") || "";
+
+  function getRecent() { try { return JSON.parse(localStorage.getItem("tp.recent") || "[]"); } catch { return []; } }
+  function remember(text) {
+    text = text.trim();
+    if (!text) return;
+    const recent = getRecent().filter((r) => r.text !== text);
+    recent.unshift({ title: titleOf(text), text, at: Date.now() });
+    localStorage.setItem("tp.recent", JSON.stringify(recent.slice(0, 20)));
+    renderRecent();
+  }
+  function renderRecent() {
+    const list = $("recentList");
+    const recent = getRecent();
+    $("recentWrap").hidden = recent.length === 0;
+    list.innerHTML = "";
+    recent.forEach((r, i) => {
+      const li = document.createElement("li");
+      const open = document.createElement("button");
+      open.className = "open"; open.type = "button";
+      open.textContent = r.title;
+      const when = document.createElement("span");
+      when.className = "when";
+      const words = r.text.split(/\s+/).filter(Boolean).length;
+      when.textContent = new Date(r.at).toLocaleString() + " · " + words + " words";
+      open.appendChild(when);
+      open.onclick = () => { setScript(r.text, { keepHistory: false }); toast("Loaded “" + r.title + "”"); };
+      const del = document.createElement("button");
+      del.className = "del"; del.type = "button"; del.textContent = "✕"; del.title = "Remove";
+      del.onclick = () => {
+        const all = getRecent(); all.splice(i, 1);
+        localStorage.setItem("tp.recent", JSON.stringify(all)); renderRecent();
+      };
+      li.append(open, del);
+      list.appendChild(li);
+    });
+  }
+
+  function updateStats() {
+    const words = editor.value.split(/\s+/).filter(Boolean).length;
+    const mins = words / 150;
+    const time = mins < 1 ? Math.max(1, Math.round(mins * 60)) + " s" : mins.toFixed(1).replace(/\.0$/, "") + " min";
+    $("stats").textContent = words + " words · about " + time + " to read";
+    $("startBtn").disabled = words === 0;
+  }
+
+  let saveTimer;
+  editor.addEventListener("input", () => {
+    updateStats();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => localStorage.setItem("tp.current", editor.value), 400);
+  });
+
+  // Replace the current script. The old one goes to Recent, so nothing is ever lost.
+  function setScript(text, { keepHistory = true } = {}) {
+    const cleaned = clean(text);
+    if (!cleaned) { toast("That was empty — nothing to load."); return false; }
+    if (keepHistory && editor.value.trim() && editor.value.trim() !== cleaned) remember(editor.value);
+    editor.value = cleaned;
+    localStorage.setItem("tp.current", cleaned);
+    remember(cleaned);
+    updateStats();
+    if (!$("prompt").hidden) { buildScript(); jumpTo(0, false); pause(); }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- getting text in
+  $("pasteBtn").onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (setScript(text)) toast("Script pasted ✓");
+    } catch {
+      editor.focus(); editor.select();
+      toast("Press and hold in the box, then tap Paste.", 4000);
+    }
+  };
+
+  // Ctrl/Cmd+V anywhere outside the text box replaces the script.
+  document.addEventListener("paste", (e) => {
+    if (e.target === editor || e.target.tagName === "INPUT") return;
+    const text = e.clipboardData && e.clipboardData.getData("text/plain");
+    if (text) { e.preventDefault(); if (setScript(text)) toast("Script pasted ✓"); }
+  });
+
+  async function loadFile(file) {
+    try {
+      const text = await fileToText(file);
+      if (setScript(text)) toast("Loaded " + file.name + " ✓");
+    } catch (err) {
+      toast(err.message || "Couldn't read that file.", 5000);
+    }
+  }
+  $("openBtn").onclick = () => $("fileInput").click();
+  $("fileInput").onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ""; };
+
+  let dragDepth = 0;
+  document.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; $("dropOverlay").hidden = false; });
+  document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropOverlay").hidden = true; } });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => {
+    e.preventDefault(); dragDepth = 0; $("dropOverlay").hidden = true;
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) return loadFile(file);
+    const text = e.dataTransfer.getData("text/plain");
+    if (text && setScript(text)) toast("Script dropped in ✓");
+  });
+
+  $("clearBtn").onclick = () => {
+    if (editor.value.trim()) remember(editor.value);
+    editor.value = ""; localStorage.setItem("tp.current", ""); updateStats();
+    toast("Cleared. The old script is under Recent.");
+  };
+
+  // ---------------------------------------------------------------- prompting
+  const stage = $("stage"), scroller = $("scroller"), scriptEl = $("script"), mirrorEl = $("mirror");
+  let paras = [];          // <p> elements that can be jumped to
+  let offset = 0;          // px scrolled
+  let velocity = 0;        // current px/s (eased)
+  let playing = false;
+  let anim = null;         // {from, to, start, dur}
+  let lastFrame = 0;
+  let countdownTimer = null;
+  let wakeLock = null;
+
+  function readLineY() { return stage.clientHeight * settings.readLine; }
+  function maxOffset() { return Math.max(0, scriptEl.offsetHeight - readLineY() - stage.clientHeight * 0.15); }
+  function targetSpeed() { return settings.speed * settings.fontSize * 0.22; }
+
+  function buildScript() {
+    scriptEl.innerHTML = "";
+    const lines = clean(editor.value).split("\n");
+    paras = [];
+    for (const line of lines) {
+      const p = document.createElement("p");
+      if (!line.trim()) { p.className = "blank"; scriptEl.appendChild(p); continue; }
+      if (/^\[.*\]$/.test(line.trim())) p.className = "cue";
+      p.textContent = line;
+      scriptEl.appendChild(p);
+      paras.push(p);
+    }
+    const end = document.createElement("div");
+    end.className = "end"; end.textContent = "— end —";
+    scriptEl.appendChild(end);
+    applyLayout();
+  }
+
+  function applyLayout() {
+    scriptEl.style.setProperty("--fs", settings.fontSize + "px");
+    scriptEl.style.setProperty("--col", settings.column + "%");
+    scriptEl.style.paddingTop = readLineY() + "px";
+    scriptEl.style.paddingBottom = stage.clientHeight + "px";
+    $("readLine").style.top = readLineY() + "px";
+    mirrorEl.classList.toggle("flipped", settings.mirror);
+    $("mirrorBtn").classList.toggle("on", settings.mirror);
+    $("speedOut").textContent = settings.speed;
+    offset = Math.min(offset, maxOffset());
+    render();
+  }
+
+  function paraTarget(i) { return Math.min(maxOffset(), Math.max(0, paras[i].offsetTop - readLineY())); }
+  function currentPara() {
+    let idx = 0;
+    for (let i = 0; i < paras.length; i++) { if (paraTarget(i) <= offset + 2) idx = i; else break; }
+    return idx;
+  }
+
+  function render() {
+    scroller.style.transform = "translate3d(0," + (-offset) + "px,0)";
+    const max = maxOffset();
+    $("progressFill").style.width = (max ? (offset / max) * 100 : 0) + "%";
+  }
+
+  function frame(t) {
+    const dt = lastFrame ? Math.min(0.05, (t - lastFrame) / 1000) : 0;
+    lastFrame = t;
+    if (anim) {
+      const k = Math.min(1, (t - anim.start) / anim.dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      offset = anim.from + (anim.to - anim.from) * e;
+      if (k >= 1) anim = null;
+    } else {
+      const goal = playing ? targetSpeed() : 0;
+      velocity += (goal - velocity) * Math.min(1, dt * 4);   // ease in/out over ~0.5 s
+      if (Math.abs(velocity) < 0.5 && !playing) velocity = 0;
+      offset += velocity * dt;
+      if (offset >= maxOffset()) { offset = maxOffset(); if (playing) { pause(); flash("End of script"); } }
+    }
+    if (offset < 0) offset = 0;
+    render();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  function jumpTo(target, animate = true) {
+    target = Math.max(0, Math.min(maxOffset(), target));
+    velocity = 0;
+    if (animate) anim = { from: offset, to: target, start: performance.now(), dur: 350 };
+    else { anim = null; offset = target; }
+  }
+
+  function setPlayingUI() {
+    $("playBtn").textContent = playing ? "❚❚" : "▶";
+    showToolbar();
+  }
+
+  function play() {
+    if (playing || countdownTimer) return;
+    if (settings.countdown && offset < 4) {
+      let n = 3;
+      const cd = $("countdown");
+      cd.textContent = n;
+      countdownTimer = setInterval(() => {
+        n--;
+        if (n > 0) { cd.textContent = n; return; }
+        clearInterval(countdownTimer); countdownTimer = null; cd.textContent = "";
+        playing = true; setPlayingUI();
+      }, 800);
+      return;
+    }
+    playing = true; setPlayingUI();
+  }
+  function pause() {
+    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; $("countdown").textContent = ""; }
+    playing = false; setPlayingUI();
+  }
+  function toggle() { (playing || countdownTimer) ? pause() : play(); }
+
+  function changeSpeed(d) {
+    settings.speed = Math.max(1, Math.min(20, settings.speed + d));
+    saveSettings();
+    $("speedOut").textContent = settings.speed;
+  }
+  function back() {
+    if (!paras.length) return;
+    let i = currentPara();
+    const lineH = settings.fontSize * 1.38;
+    if (offset - paraTarget(i) < lineH * 1.2 && i > 0) i--;
+    if (settings.pauseOnRewind) pause();
+    jumpTo(paraTarget(i));
+  }
+  function forward() {
+    if (!paras.length) return;
+    const i = Math.min(paras.length - 1, currentPara() + 1);
+    jumpTo(paraTarget(i));
+  }
+  function toTop() { pause(); jumpTo(0); }
+
+  // One place that every input (watch, keyboard, buttons) goes through.
+  const COMMANDS = {
+    toggle: () => { toggle(); flash(playing || countdownTimer ? "▶ Play" : "❚❚ Pause"); },
+    play: () => { play(); flash("▶ Play"); },
+    pause: () => { pause(); flash("❚❚ Pause"); },
+    faster: () => { changeSpeed(1); flash("Speed " + settings.speed); },
+    slower: () => { changeSpeed(-1); flash("Speed " + settings.speed); },
+    back: () => { back(); flash("⟲ Back a paragraph"); },
+    fwd: () => { forward(); flash("⟳ Next paragraph"); },
+    top: () => { toTop(); flash("⤒ Top"); }
+  };
+  function command(name) {
+    if ($("prompt").hidden) {
+      if (!editor.value.trim()) return;
+      startPrompting();
+      if (name === "toggle" || name === "play") COMMANDS.play();
+      return;
+    }
+    if (COMMANDS[name]) COMMANDS[name]();
+  }
+
+  // ---------------------------------------------------------------- screens
+  async function lockScreen() {
+    try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.onrelease = () => { wakeLock = null; }; } } catch { /* not supported */ }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("prompt").hidden) lockScreen(); });
+
+  function startPrompting() {
+    if (!editor.value.trim()) return;
+    localStorage.setItem("tp.current", editor.value);
+    remember(editor.value);
+    $("home").hidden = true;
+    $("prompt").hidden = false;
+    buildScript();
+    jumpTo(0, false);
+    pause();
+    lockScreen();
+  }
+  function stopPrompting() {
+    pause();
+    $("prompt").hidden = true;
+    $("home").hidden = false;
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    if (document.fullscreenElement) document.exitFullscreen();
+  }
+  $("startBtn").onclick = startPrompting;
+  $("editBtn").onclick = stopPrompting;
+
+  // toolbar
+  $("playBtn").onclick = () => toggle();
+  $("fasterBtn").onclick = () => changeSpeed(1);
+  $("slowerBtn").onclick = () => changeSpeed(-1);
+  $("biggerBtn").onclick = () => { const p = keepPlace(); settings.fontSize = Math.min(160, settings.fontSize + 6); saveSettings(); applyLayout(); p(); };
+  $("smallerBtn").onclick = () => { const p = keepPlace(); settings.fontSize = Math.max(24, settings.fontSize - 6); saveSettings(); applyLayout(); p(); };
+  $("widerBtn").onclick = () => { const p = keepPlace(); settings.column = Math.min(98, settings.column + 6); saveSettings(); applyLayout(); p(); };
+  $("narrowerBtn").onclick = () => { const p = keepPlace(); settings.column = Math.max(40, settings.column - 6); saveSettings(); applyLayout(); p(); };
+  $("mirrorBtn").onclick = () => { settings.mirror = !settings.mirror; saveSettings(); applyLayout(); };
+  $("topBtn").onclick = () => toTop();
+  const canFull = !!(document.documentElement.requestFullscreen);
+  $("fullBtn").hidden = !canFull || window.matchMedia("(display-mode: standalone)").matches;
+  $("fullBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+
+  // Keep the same paragraph at the reading line when text size or width changes.
+  function keepPlace() {
+    if (!paras.length) return () => {};
+    const i = currentPara();
+    const into = offset - paraTarget(i);
+    const h = paras[i].offsetHeight || 1;
+    return () => { offset = paraTarget(i) + (into / h) * paras[i].offsetHeight; render(); };
+  }
+  window.addEventListener("resize", () => { if (!$("prompt").hidden) { const p = keepPlace(); applyLayout(); p(); } });
+
+  // toolbar hides while text is rolling; any touch brings it back
+  let toolbarTimer;
+  function showToolbar() {
+    const tb = $("toolbar");
+    tb.classList.remove("hide");
+    clearTimeout(toolbarTimer);
+    if (playing) toolbarTimer = setTimeout(() => tb.classList.add("hide"), 2500);
+  }
+
+  // touch / mouse on the text: tap = play/pause, drag = scroll by hand
+  let drag = null;
+  stage.addEventListener("pointerdown", (e) => { drag = { y: e.clientY, start: offset, moved: false }; });
+  stage.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dy = e.clientY - drag.y;
+    if (Math.abs(dy) > 8) drag.moved = true;
+    if (drag.moved) { anim = null; velocity = 0; offset = Math.max(0, Math.min(maxOffset(), drag.start - dy)); render(); }
+  });
+  stage.addEventListener("pointerup", () => {
+    if (drag && !drag.moved) { toggle(); }
+    drag = null; showToolbar();
+  });
+  stage.addEventListener("pointercancel", () => { drag = null; });
+  stage.addEventListener("wheel", (e) => { e.preventDefault(); anim = null; offset = Math.max(0, Math.min(maxOffset(), offset + e.deltaY)); render(); }, { passive: false });
+
+  // keyboards and Bluetooth presentation clickers
+  document.addEventListener("keydown", (e) => {
+    if ($("prompt").hidden || $("remoteDialog").open) return;
+    const map = {
+      " ": "toggle", "k": "toggle", "Enter": "toggle", "PageDown": "toggle",
+      "ArrowUp": "faster", "ArrowDown": "slower",
+      "ArrowLeft": "back", "PageUp": "back", "ArrowRight": "fwd",
+      "Home": "top", "Escape": null
+    };
+    if (e.key === "Escape") { stopPrompting(); return; }
+    if (e.key === "m") { $("mirrorBtn").click(); return; }
+    const cmd = map[e.key];
+    if (cmd) { e.preventDefault(); COMMANDS[cmd](); showToolbar(); }
+  });
+
+  // ---------------------------------------------------------------- remote link
+  let relay = null;
+  let remoteStatus = "off";
+  let lastRemote = { key: "", at: 0 };
+  const STATUS_TEXT = { off: "Remote off", connecting: "Connecting…", online: "Remote ready", error: "Remote error" };
+
+  function setRemoteStatus(s) {
+    remoteStatus = s;
+    document.querySelectorAll(".chip .dot, .status-line .dot").forEach((d) => { d.className = "dot " + s; });
+    $("remoteChipText").textContent = STATUS_TEXT[s];
+    document.querySelectorAll(".chipText").forEach((el) => { el.textContent = s === "online" ? "Remote" : STATUS_TEXT[s]; });
+    $("remoteStatusText").textContent = s === "online"
+      ? "Connected. Watch and phone commands will arrive here."
+      : s === "connecting" ? "Connecting to the remote link…" : s === "error" ? "Couldn't join the remote channel. Check config.js." : "Off";
+  }
+
+  function onRemote(event, payload) {
+    if (event === "cmd" && payload && payload.c) {
+      // the watch can occasionally deliver a request twice; ignore exact repeats
+      const key = payload.c + ":" + (payload.n || "");
+      if (payload.n && key === lastRemote.key && Date.now() - lastRemote.at < 5000) return;
+      lastRemote = { key, at: Date.now() };
+      command(payload.c);
+    } else if (event === "script" && payload && typeof payload.text === "string") {
+      const ok = setScript(payload.text);
+      if (ok) { toast("New script received from " + (payload.from || "phone") + " ✓", 3500); flash("New script loaded"); }
+      relay.send("ack", { id: payload.id, ok, words: editor.value.split(/\s+/).filter(Boolean).length });
+    } else if (event === "hello") {
+      relay.send("ack", { id: payload.id, ok: true, hello: true });
+    }
+  }
+
+  function connectRelay() {
+    if (relay) relay.close();
+    relay = null;
+    $("codeOut").textContent = settings.code;
+    const url = new URL("send.html", location.href);
+    url.searchParams.set("c", settings.code);
+    $("sendLink").href = url.href;
+    $("sendLink").textContent = url.href;
+    drawQr(url.href);
+    if (!isConfigured()) { setRemoteStatus("off"); return; }
+    relay = new Relay({ code: settings.code, onMessage: onRemote, onStatus: setRemoteStatus });
+    relay.connect();
+  }
+
+  function drawQr(text) {
+    try {
+      const qr = window.qrcode(0, "M");
+      qr.addData(text); qr.make();
+      $("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch { $("qr").textContent = ""; }
+  }
+
+  function openRemote() {
+    $("remoteOff").hidden = isConfigured();
+    $("remoteOn").hidden = !isConfigured();
+    $("pairInput").value = "";
+    $("remoteDialog").showModal();
+  }
+  $("remoteChip").onclick = openRemote;
+  $("remoteChip2").onclick = openRemote;
+  $("phoneBtn").onclick = () => {
+    if (!isConfigured()) { openRemote(); return; }
+    openRemote();
+  };
+  $("pairForm").onsubmit = (e) => {
+    e.preventDefault();
+    const code = normaliseCode($("pairInput").value);
+    if (code.length !== 6) { toast("The code is 6 characters — check the watch screen."); return; }
+    settings.code = code; saveSettings();
+    connectRelay();
+    $("remoteDialog").close();
+    toast("Paired with code " + code + " ✓ — press START on the watch to test.", 4000);
+  };
+  $("pairInput").addEventListener("input", (e) => { e.target.value = normaliseCode(e.target.value); });
+
+  // ---------------------------------------------------------------- start up
+  updateStats();
+  renderRecent();
+  connectRelay();
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
+  // exposed for automated tests
+  window.__prompter = { command, get offset() { return offset; }, get playing() { return playing; }, settings, setScript };
+})();
