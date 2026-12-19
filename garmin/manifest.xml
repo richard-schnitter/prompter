@@ -1,25 +1,23 @@
 <?xml version="1.0"?>
 <!--
-  Products: open this file in VS Code and use "Monkey C: Edit Products" to tick Jacques's watch.
-  The list below covers popular models; remove any the SDK reports as unknown.
+  Products: Jacques's Fenix 8 and the Fenix 7 used for testing.
+  To add another watch, open this file in VS Code and use "Monkey C: Edit Products".
 -->
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
     <iq:application id="7d2c4a91e5b84f3c9a61d0b2e8f47c15" type="watch-app" name="@Strings.AppName" entry="PrompterRemoteApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.2.0">
         <iq:products>
-            <iq:product id="epix2"/>
-            <iq:product id="epix2pro47mm"/>
+            <!-- Fenix 8 (Jacques). IDs to be confirmed against the SDK's device list at first build. -->
+            <iq:product id="fenix843mm"/>
+            <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8solar47mm"/>
+            <iq:product id="fenix8solar51mm"/>
+            <!-- Fenix 7 family (test watch) -->
             <iq:product id="fenix7"/>
             <iq:product id="fenix7s"/>
             <iq:product id="fenix7x"/>
             <iq:product id="fenix7pro"/>
-            <iq:product id="fr255"/>
-            <iq:product id="fr265"/>
-            <iq:product id="fr955"/>
-            <iq:product id="fr965"/>
-            <iq:product id="venu2"/>
-            <iq:product id="venu3"/>
-            <iq:product id="vivoactive4"/>
-            <iq:product id="vivoactive5"/>
+            <iq:product id="fenix7spro"/>
+            <iq:product id="fenix7xpro"/>
         </iq:products>
         <iq:permissions>
             <iq:uses-permission id="Communications"/>
