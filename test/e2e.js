@@ -98,13 +98,13 @@ async function watchPress(code, cmd, n) {
 
     await watchPress(code, "faster", 2);
     await sleep(300);
-    check("tapping the top of the watch makes it faster", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
+    check("the faster command raises the speed", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
     await watchPress(code, "faster", 2); // duplicate delivery of the same press
     await sleep(300);
     check("a repeated delivery is ignored", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
     await watchPress(code, "slower", 3);
     await sleep(300);
-    check("tapping the bottom of the watch makes it slower", (await pad.evaluate(() => window.__prompter.settings.speed)) === 5);
+    check("the slower command lowers the speed", (await pad.evaluate(() => window.__prompter.settings.speed)) === 5);
     if (SHOTS) await pad.screenshot({ path: SHOTS + "/2-ipad-prompting.png" });
 
     const before = await pad.evaluate(() => window.__prompter.offset);
@@ -121,27 +121,33 @@ async function watchPress(code, cmd, n) {
     const topAt = await pad.evaluate(() => [window.__prompter.offset, -3 * window.__prompter.lineH()]);
     check("hold START goes back to the top, 3 blank lines above the script", Math.abs(topAt[0] - topAt[1]) < 1, Math.round(topAt[0]) + " vs " + Math.round(topAt[1]));
 
-    await watchPress(code, "scrolldown", 61);
-    await sleep(1500);
-    await watchPress(code, "scrollstop", 62);
-    await sleep(400);
-    const s1 = await pad.evaluate(() => window.__prompter.offset);
-    await sleep(600);
-    const s2 = await pad.evaluate(() => window.__prompter.offset);
-    check("hold DOWN scrolls until released", s1 > topAt[0] + 100 && Math.abs(s2 - s1) < 1, Math.round(topAt[0]) + " → " + Math.round(s1) + " → " + Math.round(s2));
-    await watchPress(code, "scrollup", 63);
+    const L = topAt[1] / -3;
+    await watchPress(code, "scroll:2.5", 61);   // a swipe up on the watch, measured at 2.5 lines
     await sleep(2500);
-    await watchPress(code, "scrollstop", 64);
+    const s1 = await pad.evaluate(() => window.__prompter.offset);
+    check("a swipe up moves the text on by the measured amount", Math.abs(s1 - topAt[0] - 2.5 * L) < 2, ((s1 - topAt[0]) / L).toFixed(2) + " lines");
+    await watchPress(code, "scroll:12", 62);
+    await sleep(400);
+    await watchPress(code, "stop", 63);   // a tap on the watch
     await sleep(300);
-    check("hold UP scrolls up but no further than the 3-line lead", Math.abs((await pad.evaluate(() => window.__prompter.offset)) - topAt[1]) < 1);
+    const s2 = await pad.evaluate(() => window.__prompter.offset);
+    await sleep(600);
+    const s3 = await pad.evaluate(() => window.__prompter.offset);
+    check("a tap stops a scroll part of the way", s2 > s1 + 10 && s2 < s1 + 12 * L - 10 && Math.abs(s3 - s2) < 1, ((s2 - s1) / L).toFixed(2) + " of 12 lines");
+    await watchPress(code, "scroll:-30", 64);
+    await sleep(2500);
+    check("a swipe down goes back no further than the 3-line lead", Math.abs((await pad.evaluate(() => window.__prompter.offset)) - topAt[1]) < 1);
     await pad.evaluate(() => document.getElementById("stage").dispatchEvent(new WheelEvent("wheel", { deltaY: 1e6, bubbles: true, cancelable: true })));
-    await sleep(300);
-    const endGap = await pad.evaluate(() => {
+    await sleep(1200);
+    const end = await pad.evaluate(() => {
       const ps = [...document.querySelectorAll("#script p:not(.blank)")];
-      const red = document.getElementById("readLine").getBoundingClientRect().top;
-      return (red - ps[ps.length - 1].getBoundingClientRect().bottom) / window.__prompter.lineH();
+      const r = ps[ps.length - 1].getBoundingClientRect();
+      const L = window.__prompter.lineH();
+      return { below: (document.getElementById("stage").clientHeight - r.bottom) / L,
+               line: Math.abs(document.getElementById("readLine").getBoundingClientRect().top - r.bottom) / L };
     });
-    check("scrolling stops 3 lines below the last line", endGap > 2.5 && endGap < 3.5, endGap.toFixed(2) + " lines");
+    check("at the end the page stops with 3 blank lines under the last line", end.below > 2.8 && end.below < 3.2, end.below.toFixed(2) + " lines");
+    check("at the end the red line stops under the last line", end.line < 0.5, end.line.toFixed(2) + " lines away");
     await watchPress(code, "top", 65);
     await sleep(700);
 

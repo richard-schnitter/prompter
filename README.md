@@ -29,7 +29,7 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 - **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed. When the line gets low, the page glides up and the line carries on near the top.
 - **Red line, fixed**: the classic style; the line stays put and the text scrolls under it. Switch with the **Line** button in the toolbar. Speed, rewind and the watch work the same in both.
 - **Roll-in**: when he starts from the top, the text glides up from the bottom of the screen and settles into reading speed a little before the first line reaches the reading line. There is no count-in.
-- **Start and end**: the top of the script is 3 blank lines above the first line (that's where **Top** goes), and scrolling stops 3 lines below the last line instead of running on into empty space.
+- **Start and end**: the top of the script is 3 blank lines above the first line (that's where **Top** goes). At the end the page stops with the last line of text 3 lines above the bottom of the screen, and the red line stops just under that last line.
 - **Mirror** flips the text for beam-splitter glass. The on-screen messages flip too. The setting is remembered on that device.
 - **Hiding the controls**: tap **▾ Hide**, swipe down on the control bar, or press H. A small handle stays at the bottom; tap it to bring them back. Tapping the text still plays and pauses while they're hidden. The choice is remembered.
 
@@ -41,23 +41,31 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 | UP | Rewind to the start of the paragraph and pause (press again to go one more back) |
 | DOWN | Next paragraph |
 | BACK | Rewind, same as UP |
-| hold UP | Scroll up smoothly until you let go (pauses while scrolling, carries on playing after if it was playing) |
-| hold DOWN | Scroll down smoothly until you let go |
 | hold START | Back to the top |
 | hold BACK | Close the app (after about a second, while you're still holding) |
+
+Holding UP or DOWN does nothing: the watch keeps those for its own menu and music controls.
+
+The touchscreen works like a trackpad, anywhere on the screen:
+
+| Touch | Action |
+| --- | --- |
+| swipe up / down | Scroll on / back. How far follows the swipe: a small slow swipe nudges the text about half a line to a line, a long one about 5 lines, and a quick flick up to two and a half times further. It eases to a stop; more swipes the same way add up. If it was playing, it carries on reading from the new place. |
+| tap | Stop: ends a scroll and pauses |
+| swipe left / right | Next paragraph / rewind |
+| touch and hold | Show the pairing code again for 10 seconds, e.g. to pair another iPad |
+
+Speed is set on the iPad or phone running the prompter (the watch has no speed control).
+If the watch's touchscreen is switched off in its settings, only the buttons work.
 
 Until the watch has reached the prompter once, its screen shows the time, the pairing code just below it
 and a one-line status (the last command, with a dot: yellow sending, green sent, red failed and why).
 After the first command gets through, the code goes away and the screen shows just a large time
-(with a short red reason under it if a press fails). Touch and hold the screen to see the code again for
-10 seconds, e.g. to pair another iPad. Speed is set on the touchscreen: the band across the top is the
-**Faster** button, the band across the bottom is **Slower**. Tapping the middle plays/pauses;
-swipe right = rewind, swipe left = next.
-If the watch's touchscreen is switched off in its settings, speed can only be changed on the iPad.
+(with a short red reason under it if a press fails).
 
 Every press gives a short buzz, so he knows it registered without looking. **Two long buzzes mean the command did not reach the prompter** (usually the phone's Bluetooth or internet), and the watch screen says why.
 
-Commands take roughly half a second to two seconds to arrive, because Garmin routes every request through the phone. The controls are designed around that: each press is one clear action. Hold-to-scroll works too, but the "stop" takes the same route, so the text runs on for that half second to two seconds after you let go. If a "stop" is ever lost, the next press stops the scroll, and the prompter stops by itself after 15 seconds.
+Commands take roughly half a second to two seconds to arrive, because Garmin routes every request through the phone. The controls are designed around that: each press or swipe is one clear action. A swipe can't follow the finger live, so the watch measures it and sends one scroll when the finger lifts.
 
 Supabase accepts each command with an empty "202 Accepted" reply. Garmin Connect can't read an empty reply and reports it as error -400, so the watch counts -400 as delivered.
 
@@ -101,7 +109,7 @@ Press START on the watch to test.
 ```
 cd test
 npm install
-node e2e.js           # checks paste, Word, PDF, phone send, every watch command, hold-to-scroll, roll-in, start and end limits, pairing, keyboard, red line, hiding the controls, mirror
+node e2e.js           # checks paste, Word, PDF, phone send, every watch command, swipe scrolling, roll-in, start and end limits, pairing, keyboard, red line, hiding the controls, mirror
 node mock-supabase.js # then open http://localhost:8787 to try it by hand
 ```
 
@@ -109,7 +117,7 @@ The test sends exactly the request the watch makes, to a local copy of the Supab
 
 ## Not yet checked
 
-- Hold UP on a real watch: Garmin uses a long UP press as its menu shortcut. The app treats that menu
-  press as "UP is being held", but this has only been tried in the simulator.
+- Swipe distances on a real watch: the scroll amounts were tuned in the simulator, where a mouse
+  stands in for a finger. They may need adjusting after trying them on the wrist.
 - The watch app builds for every product in `manifest.xml` (Connect IQ SDK 9.3.1) and was tried in the
   simulator and on a fenix 7; the other models have only been seen in the simulator.

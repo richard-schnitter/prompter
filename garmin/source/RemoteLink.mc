@@ -22,7 +22,6 @@ class RemoteLink {
     var queue = [];
     var seq = 0;
     var paired = false;  // a command has got through at least once: the screen then shows just the time
-    var scrolling = false; // the prompter is hold-scrolling and waits for "scrollstop"
 
     function initialize() {
         Math.srand(Time.now().value() + System.getTimer());
@@ -49,8 +48,6 @@ class RemoteLink {
 
     // Called by the delegate for every button press.
     function send(cmd) {
-        // Every other command also ends a hold-scroll on the prompter.
-        scrolling = cmd.equals("scrollup") || cmd.equals("scrolldown");
         label = labelFor(cmd);
         tick();
         if (!isConfigured()) {
@@ -67,13 +64,6 @@ class RemoteLink {
             post(cmd);
         }
         WatchUi.requestUpdate();
-    }
-
-    // Ends a hold-scroll whose button release never arrived.
-    function stopScrolling() {
-        if (scrolling) {
-            send("scrollstop");
-        }
     }
 
     function post(cmd) {
@@ -152,9 +142,9 @@ class RemoteLink {
         if (cmd.equals("back")) { return "REWIND"; }
         if (cmd.equals("fwd")) { return "NEXT"; }
         if (cmd.equals("top")) { return "TO TOP"; }
-        if (cmd.equals("scrollup")) { return "SCROLL UP"; }
-        if (cmd.equals("scrolldown")) { return "SCROLL DOWN"; }
-        if (cmd.equals("scrollstop")) { return "STOP"; }
+        if (cmd.find("scroll:-") == 0) { return "SCROLL BACK"; }
+        if (cmd.find("scroll:") == 0) { return "SCROLL ON"; }
+        if (cmd.equals("stop")) { return "STOP"; }
         return cmd.toUpper();
     }
 
