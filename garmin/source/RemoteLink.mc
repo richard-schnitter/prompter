@@ -21,9 +21,12 @@ class RemoteLink {
     var busy = false;
     var queue = [];
     var seq = 0;
+    var paired = false;  // a command has got through at least once: the screen then shows just the time
+    var scrolling = false; // the prompter is hold-scrolling and waits for "scrollstop"
 
     function initialize() {
         Math.srand(Time.now().value() + System.getTimer());
+        paired = Application.Storage.getValue("paired") == true;
         code = Application.Storage.getValue("code");
         if (code == null) {
             code = "";
@@ -46,6 +49,8 @@ class RemoteLink {
 
     // Called by the delegate for every button press.
     function send(cmd) {
+        // Every other command also ends a hold-scroll on the prompter.
+        scrolling = cmd.equals("scrollup") || cmd.equals("scrolldown");
         label = labelFor(cmd);
         tick();
         if (!isConfigured()) {
@@ -62,6 +67,13 @@ class RemoteLink {
             post(cmd);
         }
         WatchUi.requestUpdate();
+    }
+
+    // Ends a hold-scroll whose button release never arrived.
+    function stopScrolling() {
+        if (scrolling) {
+            send("scrollstop");
+        }
     }
 
     function post(cmd) {
@@ -85,10 +97,11 @@ class RemoteLink {
                 }
             ]
         };
+        // Supabase's error replies are JSON, so asking for JSON keeps their status codes readable.
         var options = {
             :method => Communications.HTTP_REQUEST_METHOD_POST,
             :headers => headers,
-            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         };
         Communications.makeWebRequest(
             Config.SUPABASE_URL + "/realtime/v1/api/broadcast",
@@ -100,9 +113,16 @@ class RemoteLink {
 
     function onResponse(responseCode, data) {
         busy = false;
-        if (responseCode >= 200 && responseCode < 300) {
+        // Supabase accepts a broadcast with "202" and an empty reply that has no content type.
+        // Garmin Connect can't read that reply and reports -400, but the command was delivered.
+        var delivered = (responseCode >= 200 && responseCode < 300) || responseCode == -400;
+        if (delivered) {
             state = :ok;
             detail = "";
+            if (!paired) {
+                paired = true;
+                Application.Storage.setValue("paired", true);
+            }
             if (queue.size() > 0) {
                 var next = queue[0];
                 queue = queue.slice(1, null);
@@ -132,6 +152,9 @@ class RemoteLink {
         if (cmd.equals("back")) { return "REWIND"; }
         if (cmd.equals("fwd")) { return "NEXT"; }
         if (cmd.equals("top")) { return "TO TOP"; }
+        if (cmd.equals("scrollup")) { return "SCROLL UP"; }
+        if (cmd.equals("scrolldown")) { return "SCROLL DOWN"; }
+        if (cmd.equals("scrollstop")) { return "STOP"; }
         return cmd.toUpper();
     }
 

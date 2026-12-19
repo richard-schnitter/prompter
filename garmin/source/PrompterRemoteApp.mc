@@ -9,6 +9,7 @@ class PrompterRemoteApp extends Application.AppBase {
 
     function getInitialView() {
         var link = new RemoteLink();
-        return [new RemoteView(link), new RemoteDelegate(link)];
+        var view = new RemoteView(link);
+        return [view, new RemoteDelegate(link, view)];
     }
 }

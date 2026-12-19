@@ -94,7 +94,7 @@
     localStorage.setItem("tp.current", cleaned);
     remember(cleaned);
     updateStats();
-    if (!$("prompt").hidden) { buildScript(); jumpTo(0, false); pause(); }
+    if (!$("prompt").hidden) { buildScript(); jumpTo(minOffset(), false); pause(); }
     return true;
   }
 
@@ -156,10 +156,26 @@
   let anim = null;         // {from, to, start, dur}
   let lastFrame = 0;
   let rolling = false;     // text rolling in from the bottom of the screen at the start
+  let rollSpan = 0;        // how far the roll-in travels before reaching the top position
   let wakeLock = null;
+  let manualDir = 0;       // -1 / +1 while a watch button is held to scroll, else 0
+  let manualVel = 0;
+  let manualUntil = 0;     // safety stop in case the watch's "stop" never arrives
+  let manualWasPlaying = false;
 
+  const LEAD_LINES = 3;    // blank lines the reading line may sit above the first line, and below the last
+  function lineH() { return settings.fontSize * 1.38; }
   function readLineY() { return stage.clientHeight * settings.readLine; }
-  function maxOffset() { return Math.max(0, scriptEl.offsetHeight - readLineY() - stage.clientHeight * 0.15); }
+  // Top: the reading line sits LEAD_LINES blank lines above the first line of the script.
+  function minOffset() { return -LEAD_LINES * lineH(); }
+  // End: the reading line stops LEAD_LINES lines below the last line of text.
+  function maxOffset() {
+    if (!paras.length) return 0;
+    const last = paras[paras.length - 1];
+    const lastLineTop = last.offsetTop + last.offsetHeight - lineH();
+    return Math.max(0, lastLineTop + LEAD_LINES * lineH() - readLineY());
+  }
+  function clampOffset(o) { return Math.max(minOffset(), Math.min(maxOffset(), o)); }
   function targetSpeed() { return settings.speed * settings.fontSize * 0.22; }
 
   function buildScript() {
@@ -213,26 +229,34 @@
   function frame(t) {
     const dt = lastFrame ? Math.min(0.05, (t - lastFrame) / 1000) : 0;
     lastFrame = t;
+    const top = minOffset();
     if (anim) {
       const k = Math.min(1, (t - anim.start) / anim.dur);
       const e = 1 - Math.pow(1 - k, 3);
       offset = anim.from + (anim.to - anim.from) * e;
       if (k >= 1) anim = null;
+    } else if (manualDir) {
+      // A watch button is being held: scroll steadily that way until "stop" arrives.
+      if (performance.now() > manualUntil) stopManual();
+      manualVel += (manualDir * manualSpeed() - manualVel) * Math.min(1, dt * 6);
+      const next = clampOffset(offset + manualVel * dt);
+      view += next - offset;   // like dragging: the text moves under the red line
+      offset = next;
+      viewAnim = null;
     } else {
       let goal = playing ? targetSpeed() : 0;
-      if (playing && rolling && offset < 0) {
+      if (playing && rolling && offset < top) {
         // Roll-in: the text glides up from the bottom fast, then settles into reading speed
-        // as the first line reaches the reading line.
-        const dist = rollDistance();
-        goal += (dist / 1.6 - goal) * Math.min(1, -offset / (dist * 0.5));
+        // as the reading line reaches the top position (a few blank lines above the first line).
+        goal += (rollSpan / 1.6 - goal) * Math.min(1, (top - offset) / (rollSpan * 0.5));
       }
       velocity += (goal - velocity) * Math.min(1, dt * 4);   // ease in/out over ~0.5 s
       if (Math.abs(velocity) < 0.5 && !playing) velocity = 0;
       offset += velocity * dt;
       if (offset >= maxOffset()) { offset = maxOffset(); if (playing) { pause(); flash("End of script"); } }
     }
-    if (offset >= 0) rolling = false;
-    if (offset < 0 && !rolling) offset = 0;
+    if (offset >= top) rolling = false;
+    if (offset < top && !rolling) offset = top;
     followView(t);
     render();
     requestAnimationFrame(frame);
@@ -242,11 +266,11 @@
   // Moving red line: the text stays still and the line travels down it. When the line gets
   // low on the screen the page turns (glides up) so the line is near the top again.
   function followView(t) {
-    if (settings.guide !== "moving" || offset < 0) { view = offset; viewAnim = null; return; }
+    if (settings.guide !== "moving" || rolling) { view = offset; viewAnim = null; return; }
     const H = stage.clientHeight;
     const lineY = offset + readLineY() - view;
     if (!viewAnim && (lineY > H * 0.68 || lineY < H * 0.05)) {
-      viewAnim = { from: view, to: Math.max(0, offset + readLineY() - H * 0.12), start: t, dur: 650 };
+      viewAnim = { from: view, to: Math.max(minOffset(), offset + readLineY() - H * 0.12), start: t, dur: 650 };
     }
     if (viewAnim) {
       const k = Math.min(1, (t - viewAnim.start) / viewAnim.dur);
@@ -258,7 +282,7 @@
 
   // Manual scrolling moves the text under the line, so the line keeps its place on screen.
   function scrollBy(newOffset) {
-    newOffset = Math.max(0, Math.min(maxOffset(), newOffset));
+    newOffset = clampOffset(newOffset);
     view += newOffset - offset;
     offset = newOffset;
     viewAnim = null;
@@ -266,9 +290,10 @@
   }
 
   function jumpTo(target, animate = true) {
-    target = Math.max(0, Math.min(maxOffset(), target));
+    target = clampOffset(target);
     velocity = 0;
     rolling = false;
+    manualDir = 0; manualVel = 0;
     if (animate) anim = { from: offset, to: target, start: performance.now(), dur: 350 };
     else { anim = null; offset = target; view = target; viewAnim = null; }
   }
@@ -283,9 +308,12 @@
 
   function play() {
     if (playing) return;
-    if (settings.rollIn && !rolling && !anim && offset >= 0 && offset < 4) {
+    const top = minOffset();
+    if (settings.rollIn && !rolling && !anim && !manualDir && offset >= top && offset < top + 4) {
       rolling = true;
-      offset = -rollDistance();
+      const start = Math.min(top - lineH(), -rollDistance());
+      rollSpan = top - start;
+      offset = start;
       view = offset; viewAnim = null; velocity = 0;
     }
     playing = true; setPlayingUI();
@@ -303,17 +331,39 @@
   function back() {
     if (!paras.length) return;
     let i = currentPara();
-    const lineH = settings.fontSize * 1.38;
-    if (offset - paraTarget(i) < lineH * 1.2 && i > 0) i--;
     if (settings.pauseOnRewind) pause();
+    if (offset - paraTarget(i) < lineH() * 1.2) {
+      // Already at the start of this paragraph: go one further back, or up into the blank lead-in.
+      if (i === 0) { jumpTo(minOffset()); return; }
+      i--;
+    }
     jumpTo(paraTarget(i));
   }
   function forward() {
     if (!paras.length) return;
-    const i = Math.min(paras.length - 1, currentPara() + 1);
+    // From the blank lead-in above the script, "next" goes to the first paragraph.
+    const i = offset < paraTarget(0) - 2 ? 0 : Math.min(paras.length - 1, currentPara() + 1);
     jumpTo(paraTarget(i));
   }
-  function toTop() { pause(); jumpTo(0); }
+  function toTop() { pause(); jumpTo(minOffset()); }
+
+  // Holding UP or DOWN on the watch: scroll steadily until the watch says stop.
+  // Commands arrive ½–2 s after the press, so the speed is kept moderate to limit overshoot.
+  function manualSpeed() { return lineH() * 2.5; }
+  function startManual(dir) {
+    if (!manualDir) manualWasPlaying = playing || rolling;
+    anim = null; velocity = 0; rolling = false;
+    if (playing) { playing = false; setPlayingUI(); }
+    if (manualDir !== dir) manualVel = 0;
+    manualDir = dir;
+    manualUntil = performance.now() + 15000;
+  }
+  function stopManual() {
+    if (!manualDir) return;
+    manualDir = 0; manualVel = 0;
+    if (manualWasPlaying) { playing = true; setPlayingUI(); }   // carry on reading from the new place
+    manualWasPlaying = false;
+  }
 
   // One place that every input (watch, keyboard, buttons) goes through.
   const COMMANDS = {
@@ -324,15 +374,20 @@
     slower: () => { changeSpeed(-1); flash("Speed " + settings.speed); },
     back: () => { back(); flash("⟲ Back a paragraph"); },
     fwd: () => { forward(); flash("⟳ Next paragraph"); },
-    top: () => { toTop(); flash("⤒ Top"); }
+    top: () => { toTop(); flash("⤒ Top"); },
+    scrollup: () => { startManual(-1); flash("⇡ Scrolling up"); },
+    scrolldown: () => { startManual(1); flash("⇣ Scrolling down"); },
+    scrollstop: () => stopManual()
   };
   function command(name) {
     if ($("prompt").hidden) {
-      if (!editor.value.trim()) return;
+      if (!editor.value.trim() || name.startsWith("scroll")) return;
       startPrompting();
       if (name === "toggle" || name === "play") COMMANDS.play();
       return;
     }
+    // Any other command ends a hold-scroll whose "stop" got lost.
+    if (manualDir && !name.startsWith("scroll")) { manualDir = 0; manualVel = 0; manualWasPlaying = false; }
     if (COMMANDS[name]) COMMANDS[name]();
   }
 
@@ -349,11 +404,12 @@
     $("home").hidden = true;
     $("prompt").hidden = false;
     buildScript();
-    jumpTo(0, false);
+    jumpTo(minOffset(), false);
     pause();
     lockScreen();
   }
   function stopPrompting() {
+    manualDir = 0; manualVel = 0;
     pause();
     $("prompt").hidden = true;
     $("home").hidden = false;
@@ -539,5 +595,5 @@
   }
 
   // exposed for automated tests
-  window.__prompter = { command, get offset() { return offset; }, get view() { return view; }, get playing() { return playing; }, settings, setScript };
+  window.__prompter = { command, get offset() { return offset; }, get view() { return view; }, get playing() { return playing; }, settings, setScript, minOffset, maxOffset, lineH };
 })();

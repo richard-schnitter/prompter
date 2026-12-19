@@ -9,14 +9,18 @@ module Layout {
     const BUTTON_PCT = 27; // height of the Faster (top) and Slower (bottom) buttons, % of the screen
 }
 
-// The screen: a Faster button across the top, the time in the middle with the
-// pairing code just below it, a one-line link status, and a Slower button across the bottom.
+// The screen: a Faster button across the top and a Slower button across the bottom.
+// Until a command has got through, the middle shows the time with the pairing code below it
+// and a one-line link status. After that it shows just a large time (and why, if a press fails).
+// Touch and hold brings the code back for a few seconds.
 class RemoteView extends WatchUi.View {
 
     const AMBER = 0xFFB020;
+    const CODE_SHOW_MS = 10000;
     var link;
     var touch;
-    var clockTimer;
+    var redrawTimer;
+    var codeUntil = 0;
 
     function initialize(l) {
         View.initialize();
@@ -24,29 +28,47 @@ class RemoteView extends WatchUi.View {
         touch = System.getDeviceSettings().isTouchScreen;
     }
 
-    // Redraw on every minute boundary so the clock stays right.
     function onShow() {
-        scheduleMinute();
+        scheduleRedraw();
     }
 
     function onHide() {
-        if (clockTimer != null) {
-            clockTimer.stop();
+        if (redrawTimer != null) {
+            redrawTimer.stop();
         }
+        // Something covered the app mid-hold (e.g. the watch's own long-press menu): stop scrolling.
+        link.stopScrolling();
     }
 
-    function scheduleMinute() {
-        if (clockTimer == null) {
-            clockTimer = new Timer.Timer();
-        } else {
-            clockTimer.stop();
-        }
-        clockTimer.start(method(:onMinute), (60 - System.getClockTime().sec) * 1000, false);
-    }
-
-    function onMinute() {
+    // Show the pairing code again for a few seconds (to pair another phone or iPad).
+    function showCode() {
+        codeUntil = System.getTimer() + CODE_SHOW_MS;
+        scheduleRedraw();
         WatchUi.requestUpdate();
-        scheduleMinute();
+    }
+
+    function showingCode() {
+        return !link.paired || System.getTimer() < codeUntil;
+    }
+
+    // One timer: redraw at the next minute (for the clock), or when the code should go away.
+    function scheduleRedraw() {
+        if (redrawTimer == null) {
+            redrawTimer = new Timer.Timer();
+        } else {
+            redrawTimer.stop();
+        }
+        var ms = (60 - System.getClockTime().sec) * 1000;
+        var left = codeUntil - System.getTimer();
+        if (left > 0 && left + 50 < ms) {
+            ms = left + 50;
+        }
+        redrawTimer.start(method(:onRedraw), ms, false);
+    }
+
+    function onRedraw() as Void {
+        WatchUi.requestUpdate();
+        scheduleRedraw();
     }
 
     function onUpdate(dc) {
@@ -64,7 +86,15 @@ class RemoteView extends WatchUi.View {
             drawButton(dc, cx, h - capH, w, capH, false, "SLOWER");
         }
 
-        // Time, then the code, then the status, stacked in the space between the buttons.
+        if (showingCode()) {
+            drawPairing(dc, h, cx, capH);
+        } else {
+            drawBigTime(dc, w, h, cx, capH);
+        }
+    }
+
+    // Time, then the code, then the status, stacked in the space between the buttons.
+    function drawPairing(dc, h, cx, capH) {
         var timeFont = Graphics.FONT_NUMBER_MEDIUM;
         var codeFont = Graphics.FONT_SMALL;
         var statusFont = Graphics.FONT_XTINY;
@@ -82,7 +112,7 @@ class RemoteView extends WatchUi.View {
         dc.drawText(cx, y, timeFont, timeText(), Graphics.TEXT_JUSTIFY_CENTER);
         y += th;
 
-        // Pairing code: typed once into the prompter on the iPad.
+        // Pairing code: typed once into the prompter on the phone or iPad.
         dc.setColor(AMBER, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, y, codeFont, link.code, Graphics.TEXT_JUSTIFY_CENTER);
         y += ch;
@@ -93,12 +123,39 @@ class RemoteView extends WatchUi.View {
         if (link.state == :sending) { color = Graphics.COLOR_YELLOW; }
         else if (link.state == :ok) { color = Graphics.COLOR_GREEN; }
         else if (link.state == :fail) { color = Graphics.COLOR_RED; text = link.detail; }
-        var sy = y + sh / 2;
-        var tw = dc.getTextWidthInPixels(text, statusFont);
+        drawStatus(dc, cx, y + sh / 2, color, text);
+    }
+
+    // Just the time, as large as fits between the buttons; a red reason under it if a press failed.
+    function drawBigTime(dc, w, h, cx, capH) {
+        var room = h - 2 * capH;
+        var fonts = [Graphics.FONT_NUMBER_THAI_HOT, Graphics.FONT_NUMBER_HOT,
+                     Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD];
+        var font = Graphics.FONT_NUMBER_MILD;
+        for (var i = 0; i < fonts.size(); i++) {
+            // Number fonts carry extra space above the digits, so allow a little over the room.
+            if (dc.getFontHeight(fonts[i]) <= room * 120 / 100
+                && dc.getTextWidthInPixels("88:88", fonts[i]) <= w * 82 / 100) {
+                font = fonts[i];
+                break;
+            }
+        }
+        var failing = link.state == :fail;
+        var sh = dc.getFontHeight(Graphics.FONT_XTINY);
+        var ty = failing ? h / 2 - sh / 2 : h / 2;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, ty, font, timeText(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (failing) {
+            drawStatus(dc, cx, h - capH - sh * 3 / 4, Graphics.COLOR_RED, link.detail);
+        }
+    }
+
+    function drawStatus(dc, cx, y, color, text) {
+        var tw = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(cx - tw / 2 - 8, sy, 4);
+        dc.fillCircle(cx - tw / 2 - 8, y, 4);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx + 4, sy, statusFont, text,
+        dc.drawText(cx + 4, y, Graphics.FONT_XTINY, text,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 

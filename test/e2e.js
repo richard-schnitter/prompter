@@ -88,7 +88,8 @@ async function watchPress(code, cmd, n) {
     check("roll-in: the text starts low on the screen, with no count-in", r0 < -H0 * 0.4, "starts " + Math.round(-r0) + "px below the reading line");
     await sleep(1200);
     const r1 = await pad.evaluate(() => window.__prompter.offset);
-    check("roll-in: the text glides up", r1 > r0 + 150, Math.round(r0) + " → " + Math.round(r1));
+    const lead = await pad.evaluate(() => window.__prompter.minOffset());
+    check("roll-in: the text glides up", r1 > r0 + (lead - r0) * 0.4, Math.round(r0) + " → " + Math.round(r1) + " (top position " + Math.round(lead) + ")");
     await sleep(2000);
     const o1 = await pad.evaluate(() => window.__prompter.offset);
     await sleep(1000);
@@ -117,7 +118,32 @@ async function watchPress(code, cmd, n) {
     check("DOWN jumps to the next paragraph", (await pad.evaluate(() => window.__prompter.offset)) > after);
     await watchPress(code, "top", 6);
     await sleep(700);
-    check("hold START goes back to the top", (await pad.evaluate(() => window.__prompter.offset)) < 1);
+    const topAt = await pad.evaluate(() => [window.__prompter.offset, -3 * window.__prompter.lineH()]);
+    check("hold START goes back to the top, 3 blank lines above the script", Math.abs(topAt[0] - topAt[1]) < 1, Math.round(topAt[0]) + " vs " + Math.round(topAt[1]));
+
+    await watchPress(code, "scrolldown", 61);
+    await sleep(1500);
+    await watchPress(code, "scrollstop", 62);
+    await sleep(400);
+    const s1 = await pad.evaluate(() => window.__prompter.offset);
+    await sleep(600);
+    const s2 = await pad.evaluate(() => window.__prompter.offset);
+    check("hold DOWN scrolls until released", s1 > topAt[0] + 100 && Math.abs(s2 - s1) < 1, Math.round(topAt[0]) + " → " + Math.round(s1) + " → " + Math.round(s2));
+    await watchPress(code, "scrollup", 63);
+    await sleep(2500);
+    await watchPress(code, "scrollstop", 64);
+    await sleep(300);
+    check("hold UP scrolls up but no further than the 3-line lead", Math.abs((await pad.evaluate(() => window.__prompter.offset)) - topAt[1]) < 1);
+    await pad.evaluate(() => document.getElementById("stage").dispatchEvent(new WheelEvent("wheel", { deltaY: 1e6, bubbles: true, cancelable: true })));
+    await sleep(300);
+    const endGap = await pad.evaluate(() => {
+      const ps = [...document.querySelectorAll("#script p:not(.blank)")];
+      const red = document.getElementById("readLine").getBoundingClientRect().top;
+      return (red - ps[ps.length - 1].getBoundingClientRect().bottom) / window.__prompter.lineH();
+    });
+    check("scrolling stops 3 lines below the last line", endGap > 2.5 && endGap < 3.5, endGap.toFixed(2) + " lines");
+    await watchPress(code, "top", 65);
+    await sleep(700);
 
     // ---------- 5. Pairing to the watch's own code
     await pad.click("#remoteChip2");
