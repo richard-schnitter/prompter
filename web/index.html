@@ -64,11 +64,11 @@ Tip: put stage directions in [square brackets] and they show in a different colo
     </div>
     <div id="readLine"></div>
     <div id="flash" aria-live="polite"></div>
-    <div id="countdown"></div>
     <div id="progress"><div id="progressFill"></div></div>
   </div>
 
   <div id="toolbar" class="toolbar">
+    <button id="hideBtn" type="button" title="Hide the controls (H, or swipe down)">▾ Hide</button>
     <button id="editBtn" type="button" title="Back to script">✕ Edit</button>
     <div class="group">
       <button id="slowerBtn" type="button" title="Slower (↓)">−</button>
@@ -90,6 +90,7 @@ Tip: put stage directions in [square brackets] and they show in a different colo
     <button id="fullBtn" type="button" title="Full screen">⛶</button>
     <button id="remoteChip2" class="chip" type="button"><span class="dot"></span><span class="chipText">Remote</span></button>
   </div>
+  <button id="showHandle" class="handle" type="button" title="Show the controls" aria-label="Show the controls" hidden><span></span></button>
 </section>
 
 <!-- ============ REMOTE DIALOG ============ -->

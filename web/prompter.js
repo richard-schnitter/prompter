@@ -6,7 +6,7 @@
   // ---------------------------------------------------------------- settings
   const DEFAULTS = {
     fontSize: 64, column: 80, mirror: false, speed: 5,
-    readLine: 0.3, guide: "moving", countdown: true, pauseOnRewind: true, code: ""
+    readLine: 0.3, guide: "moving", rollIn: true, toolbarHidden: false, pauseOnRewind: true, code: ""
   };
   // First run: pick a text size that suits the screen (about 9 words a line on an iPad, fewer on a phone).
   DEFAULTS.fontSize = Math.round(Math.max(30, Math.min(72, Math.min(innerWidth, innerHeight * 1.6) / 16)));
@@ -155,7 +155,7 @@
   let playing = false;
   let anim = null;         // {from, to, start, dur}
   let lastFrame = 0;
-  let countdownTimer = null;
+  let rolling = false;     // text rolling in from the bottom of the screen at the start
   let wakeLock = null;
 
   function readLineY() { return stage.clientHeight * settings.readLine; }
@@ -187,7 +187,7 @@
     scriptEl.style.paddingBottom = stage.clientHeight + "px";
     $("guideBtn").textContent = settings.guide === "moving" ? "Line: moving" : "Line: fixed";
     mirrorEl.classList.toggle("flipped", settings.mirror);
-    stage.classList.toggle("mirrored", settings.mirror); // countdown and messages flip too, so they read right on the glass
+    stage.classList.toggle("mirrored", settings.mirror); // on-screen messages flip too, so they read right on the glass
     $("mirrorBtn").classList.toggle("on", settings.mirror);
     $("speedOut").textContent = settings.speed;
     offset = Math.min(offset, maxOffset());
@@ -207,7 +207,7 @@
     // The red line sits just under the line of text being read.
     $("readLine").style.top = (offset + readLineY() - v + settings.fontSize * 1.32) + "px";
     const max = maxOffset();
-    $("progressFill").style.width = (max ? (offset / max) * 100 : 0) + "%";
+    $("progressFill").style.width = (max ? Math.max(0, offset / max) * 100 : 0) + "%";
   }
 
   function frame(t) {
@@ -219,13 +219,20 @@
       offset = anim.from + (anim.to - anim.from) * e;
       if (k >= 1) anim = null;
     } else {
-      const goal = playing ? targetSpeed() : 0;
+      let goal = playing ? targetSpeed() : 0;
+      if (playing && rolling && offset < 0) {
+        // Roll-in: the text glides up from the bottom fast, then settles into reading speed
+        // as the first line reaches the reading line.
+        const dist = rollDistance();
+        goal += (dist / 1.6 - goal) * Math.min(1, -offset / (dist * 0.5));
+      }
       velocity += (goal - velocity) * Math.min(1, dt * 4);   // ease in/out over ~0.5 s
       if (Math.abs(velocity) < 0.5 && !playing) velocity = 0;
       offset += velocity * dt;
       if (offset >= maxOffset()) { offset = maxOffset(); if (playing) { pause(); flash("End of script"); } }
     }
-    if (offset < 0) offset = 0;
+    if (offset >= 0) rolling = false;
+    if (offset < 0 && !rolling) offset = 0;
     followView(t);
     render();
     requestAnimationFrame(frame);
@@ -235,7 +242,7 @@
   // Moving red line: the text stays still and the line travels down it. When the line gets
   // low on the screen the page turns (glides up) so the line is near the top again.
   function followView(t) {
-    if (settings.guide !== "moving") { view = offset; viewAnim = null; return; }
+    if (settings.guide !== "moving" || offset < 0) { view = offset; viewAnim = null; return; }
     const H = stage.clientHeight;
     const lineY = offset + readLineY() - view;
     if (!viewAnim && (lineY > H * 0.68 || lineY < H * 0.05)) {
@@ -261,6 +268,7 @@
   function jumpTo(target, animate = true) {
     target = Math.max(0, Math.min(maxOffset(), target));
     velocity = 0;
+    rolling = false;
     if (animate) anim = { from: offset, to: target, start: performance.now(), dur: 350 };
     else { anim = null; offset = target; view = target; viewAnim = null; }
   }
@@ -270,27 +278,22 @@
     showToolbar();
   }
 
+  // Distance the text travels while rolling in: it starts with the first line near the bottom.
+  function rollDistance() { return Math.max(0, stage.clientHeight * (1 - settings.readLine) - settings.fontSize * 1.6); }
+
   function play() {
-    if (playing || countdownTimer) return;
-    if (settings.countdown && offset < 4) {
-      let n = 3;
-      const cd = $("countdown");
-      cd.textContent = n;
-      countdownTimer = setInterval(() => {
-        n--;
-        if (n > 0) { cd.textContent = n; return; }
-        clearInterval(countdownTimer); countdownTimer = null; cd.textContent = "";
-        playing = true; setPlayingUI();
-      }, 800);
-      return;
+    if (playing) return;
+    if (settings.rollIn && !rolling && !anim && offset >= 0 && offset < 4) {
+      rolling = true;
+      offset = -rollDistance();
+      view = offset; viewAnim = null; velocity = 0;
     }
     playing = true; setPlayingUI();
   }
   function pause() {
-    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; $("countdown").textContent = ""; }
     playing = false; setPlayingUI();
   }
-  function toggle() { (playing || countdownTimer) ? pause() : play(); }
+  function toggle() { playing ? pause() : play(); }
 
   function changeSpeed(d) {
     settings.speed = Math.max(1, Math.min(20, settings.speed + d));
@@ -314,7 +317,7 @@
 
   // One place that every input (watch, keyboard, buttons) goes through.
   const COMMANDS = {
-    toggle: () => { toggle(); flash(playing || countdownTimer ? "▶ Play" : "❚❚ Pause"); },
+    toggle: () => { toggle(); flash(playing ? "▶ Play" : "❚❚ Pause"); },
     play: () => { play(); flash("▶ Play"); },
     pause: () => { pause(); flash("❚❚ Pause"); },
     faster: () => { changeSpeed(1); flash("Speed " + settings.speed); },
@@ -393,10 +396,30 @@
   let toolbarTimer;
   function showToolbar() {
     const tb = $("toolbar");
+    $("showHandle").classList.toggle("dim", playing);
+    if (settings.toolbarHidden) return;   // he chose to hide it: stays hidden until he taps the handle
     tb.classList.remove("hide");
     clearTimeout(toolbarTimer);
     if (playing) toolbarTimer = setTimeout(() => tb.classList.add("hide"), 2500);
   }
+
+  // Hide the controls completely: Hide button, H key, or swipe down on the bar.
+  // A small handle stays at the bottom to bring them back.
+  function setToolbarHidden(hidden) {
+    settings.toolbarHidden = hidden; saveSettings();
+    $("toolbar").classList.toggle("away", hidden);
+    $("showHandle").hidden = !hidden;
+    if (!hidden) showToolbar();
+  }
+  $("hideBtn").onclick = () => setToolbarHidden(true);
+  $("showHandle").onclick = () => setToolbarHidden(false);
+  let barSwipe = null;
+  $("toolbar").addEventListener("pointerdown", (e) => { barSwipe = e.clientY; });
+  $("toolbar").addEventListener("pointerup", (e) => {
+    if (barSwipe !== null && e.clientY - barSwipe > 40) setToolbarHidden(true);
+    barSwipe = null;
+  });
+  setToolbarHidden(settings.toolbarHidden);
 
   // touch / mouse on the text: tap = play/pause, drag = scroll by hand
   let drag = null;
@@ -425,6 +448,7 @@
     };
     if (e.key === "Escape") { stopPrompting(); return; }
     if (e.key === "m") { $("mirrorBtn").click(); return; }
+    if (e.key === "h") { setToolbarHidden(!settings.toolbarHidden); return; }
     const cmd = map[e.key];
     if (cmd) { e.preventDefault(); COMMANDS[cmd](); showToolbar(); }
   });

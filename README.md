@@ -28,13 +28,15 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 
 - **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed. When the line gets low, the page glides up and the line carries on near the top.
 - **Red line, fixed**: the classic style; the line stays put and the text scrolls under it. Switch with the **Line** button in the toolbar. Speed, rewind and the watch work the same in both.
-- **Mirror** flips the text for beam-splitter glass. The 3-2-1 countdown and the on-screen messages flip too. The setting is remembered on that device.
+- **Roll-in**: when he starts from the top, the text glides up from the bottom of the screen and settles into reading speed as the first line reaches the reading line. There is no count-in.
+- **Mirror** flips the text for beam-splitter glass. The on-screen messages flip too. The setting is remembered on that device.
+- **Hiding the controls**: tap **▾ Hide**, swipe down on the control bar, or press H. A small handle stays at the bottom; tap it to bring them back. Tapping the text still plays and pauses while they're hidden. The choice is remembered.
 
 ## Watch controls
 
 | Button | Action |
 | --- | --- |
-| START | Play / pause (3-2-1 countdown when starting from the top) |
+| START | Play / pause (rolls in from the bottom when starting from the top) |
 | UP | Faster |
 | DOWN | Slower |
 | BACK | Rewind to the start of the paragraph and pause (press again to go one more back) |
@@ -48,7 +50,7 @@ Every press gives a short buzz, so he knows it registered without looking. **Two
 
 Commands take roughly half a second to two seconds to arrive, because Garmin routes every request through the phone. The controls are designed around that: each press is one clear action, not a continuous scrub.
 
-The prompter also accepts a keyboard or a Bluetooth presentation clicker: space = play/pause, ↑/↓ = speed, ← = rewind, → = next, Home = top, M = mirror, Esc = back to the script.
+The prompter also accepts a keyboard or a Bluetooth presentation clicker: space = play/pause, ↑/↓ = speed, ← = rewind, → = next, Home = top, M = mirror, H = hide or show the controls, Esc = back to the script.
 
 ## One-time setup
 
@@ -88,7 +90,7 @@ Press START on the watch to test.
 ```
 cd test
 npm install
-node e2e.js           # 27 checks: paste, Word, PDF, phone send, every watch command, pairing, keyboard, red line, mirror
+node e2e.js           # 33 checks: paste, Word, PDF, phone send, every watch command, roll-in, pairing, keyboard, red line, hiding the controls, mirror
 node mock-supabase.js # then open http://localhost:8787 to try it by hand
 ```
 

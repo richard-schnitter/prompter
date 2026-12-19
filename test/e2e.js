@@ -83,11 +83,17 @@ async function watchPress(code, cmd, n) {
     check("watch request accepted", (await watchPress(code, "toggle", 1)) === 202);
     await pad.waitForFunction(() => !document.getElementById("prompt").hidden);
     check("START on the watch opens the prompter", true);
-    await sleep(3200); // 3-2-1 countdown
+    const r0 = await pad.evaluate(() => window.__prompter.offset);
+    const H0 = await pad.evaluate(() => document.getElementById("stage").clientHeight);
+    check("roll-in: the text starts low on the screen, with no count-in", r0 < -H0 * 0.4, "starts " + Math.round(-r0) + "px below the reading line");
+    await sleep(1200);
+    const r1 = await pad.evaluate(() => window.__prompter.offset);
+    check("roll-in: the text glides up", r1 > r0 + 150, Math.round(r0) + " → " + Math.round(r1));
+    await sleep(2000);
     const o1 = await pad.evaluate(() => window.__prompter.offset);
     await sleep(1000);
     const o2 = await pad.evaluate(() => window.__prompter.offset);
-    check("text scrolls after the countdown", (await pad.evaluate(() => window.__prompter.playing)) && o2 > o1 + 30, Math.round(o1) + " → " + Math.round(o2));
+    check("after rolling in, it settles into reading speed", (await pad.evaluate(() => window.__prompter.playing)) && o2 > o1 + 30, Math.round(o1) + " → " + Math.round(o2));
 
     await watchPress(code, "faster", 2);
     await sleep(300);
@@ -122,7 +128,7 @@ async function watchPress(code, cmd, n) {
     await pad.waitForFunction(() => document.getElementById("remoteChipText").textContent === "Remote ready");
     await watchPress("ABC234", "toggle", 7);
     await sleep(400);
-    check("after pairing, the watch's code controls the prompter", await pad.evaluate(() => window.__prompter.playing || !!document.getElementById("countdown").textContent));
+    check("after pairing, the watch's code controls the prompter", await pad.evaluate(() => window.__prompter.playing));
     await watchPress(code, "pause", 8); // old code no longer listened to
     await sleep(3400);
     check("the old code is no longer listened to", await pad.evaluate(() => window.__prompter.playing));
@@ -136,7 +142,7 @@ async function watchPress(code, cmd, n) {
     await pad.evaluate(() => window.__prompter.command("top"));
     await sleep(600);
     const lineAt = () => pad.evaluate(() => parseFloat(document.getElementById("readLine").style.top));
-    await pad.evaluate(() => { window.__prompter.settings.countdown = false; window.__prompter.settings.speed = 8; window.__prompter.command("play"); });
+    await pad.evaluate(() => { window.__prompter.settings.rollIn = false; window.__prompter.settings.speed = 8; window.__prompter.command("play"); });
     await sleep(600);
     const l0 = await lineAt();
     const v0 = await pad.evaluate(() => window.__prompter.view);
@@ -159,7 +165,27 @@ async function watchPress(code, cmd, n) {
     await pad.$eval("#guideBtn", (b) => b.click());
     await pad.evaluate(() => window.__prompter.command("pause"));
 
-    // ---------- 8. Mirror
+    // ---------- 8. Hiding the controls
+    await pad.evaluate(() => window.__prompter.command("pause"));
+    await pad.click("#hideBtn");
+    await sleep(400);
+    const hidden = await pad.evaluate(() => document.getElementById("toolbar").classList.contains("away") && !document.getElementById("showHandle").hidden);
+    check("Hide button hides the controls and leaves a handle", hidden);
+    await pad.mouse.click(600, 300); await sleep(200);
+    const stillHidden = await pad.evaluate(() => document.getElementById("toolbar").classList.contains("away") && window.__prompter.playing);
+    check("controls stay hidden while tapping the text to play", stillHidden);
+    await pad.evaluate(() => window.__prompter.command("pause"));
+    if (SHOTS) await pad.screenshot({ path: SHOTS + "/6-ipad-controls-hidden.png" });
+    await pad.click("#showHandle"); await sleep(400);
+    check("the handle brings the controls back", await pad.evaluate(() => !document.getElementById("toolbar").classList.contains("away") && document.getElementById("showHandle").hidden));
+    const box = await pad.locator("#toolbar").boundingBox();
+    await pad.mouse.move(box.x + 30, box.y + 20); await pad.mouse.down(); await pad.mouse.move(box.x + 30, box.y + 90, { steps: 5 }); await pad.mouse.up();
+    await sleep(400);
+    check("swiping down on the controls hides them", await pad.evaluate(() => document.getElementById("toolbar").classList.contains("away")));
+    await pad.keyboard.press("h"); await sleep(300);
+    check("H key toggles them back", await pad.evaluate(() => !document.getElementById("toolbar").classList.contains("away")));
+
+    // ---------- 9. Mirror
     await pad.click("#mirrorBtn");
     check("mirror flips the text", await pad.evaluate(() => getComputedStyle(document.getElementById("mirror")).transform.startsWith("matrix(-1")));
     await pad.click("#mirrorBtn");
