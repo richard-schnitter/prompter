@@ -37,14 +37,17 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 | Button | Action |
 | --- | --- |
 | START | Play / pause (rolls in from the bottom when starting from the top) |
-| UP | Faster |
-| DOWN | Slower |
-| BACK | Rewind to the start of the paragraph and pause (press again to go one more back) |
-| hold DOWN | Next paragraph |
+| UP | Rewind to the start of the paragraph and pause (press again to go one more back) |
+| DOWN | Next paragraph |
+| BACK | Rewind, same as UP |
 | hold START | Back to the top |
 | hold BACK | Exit the app |
 
-Touch watches also take taps: middle = play/pause, top third = faster, bottom third = slower, swipe right = rewind, swipe left = next.
+The watch screen shows the time, with the pairing code just below it and a one-line status (the last
+command, with a dot: yellow sending, green sent, red failed and why). Speed is set on the touchscreen:
+the band across the top is the **Faster** button, the band across the bottom is **Slower**.
+Tapping the middle plays/pauses; swipe right = rewind, swipe left = next.
+If the watch's touchscreen is switched off in its settings, speed can only be changed on the iPad.
 
 Every press gives a short buzz, so he knows it registered without looking. **Two long buzzes mean the command did not reach the prompter** (usually the phone's Bluetooth or internet), and the watch screen says why.
 

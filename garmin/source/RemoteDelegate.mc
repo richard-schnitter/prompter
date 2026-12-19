@@ -4,11 +4,11 @@ import Toybox.WatchUi;
 
 // Button map (designed so he never has to look at the watch):
 //   START        play / pause          hold START  back to the top
-//   UP           faster                DOWN        slower
-//   BACK         rewind one paragraph  hold DOWN   next paragraph
-//   hold BACK    exit the app
-// Touch watches: tap middle = play/pause, top third = faster, bottom third = slower,
-//   swipe right = rewind, swipe left = next paragraph.
+//   UP           rewind one paragraph  DOWN        next paragraph
+//   BACK         rewind one paragraph  hold BACK   exit the app
+// Speed is on the touchscreen: the Faster button across the top, Slower across the bottom
+//   (see Layout.BUTTON_PCT); tap the middle = play/pause, swipe right = rewind, swipe left = next.
+// (Hold UP is left alone: the watch itself uses it to open the menu.)
 class RemoteDelegate extends WatchUi.InputDelegate {
 
     const HOLD_MS = 800;
@@ -41,11 +41,11 @@ class RemoteDelegate extends WatchUi.InputDelegate {
             return true;
         }
         if (key == WatchUi.KEY_UP) {
-            link.send("faster");
+            link.send("back");
             return true;
         }
         if (key == WatchUi.KEY_DOWN) {
-            link.send(isHold ? "fwd" : "slower");
+            link.send("fwd");
             return true;
         }
         if (key == WatchUi.KEY_ESC) {
@@ -64,11 +64,13 @@ class RemoteDelegate extends WatchUi.InputDelegate {
     }
 
     function onTap(evt) {
+        // Same bands RemoteView draws as the Faster and Slower buttons.
         var y = evt.getCoordinates()[1];
         var h = System.getDeviceSettings().screenHeight;
-        if (y < h / 3) {
+        var capH = h * Layout.BUTTON_PCT / 100;
+        if (y < capH) {
             link.send("faster");
-        } else if (y > h * 2 / 3) {
+        } else if (y >= h - capH) {
             link.send("slower");
         } else {
             link.send("toggle");

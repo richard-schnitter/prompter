@@ -97,24 +97,24 @@ async function watchPress(code, cmd, n) {
 
     await watchPress(code, "faster", 2);
     await sleep(300);
-    check("UP makes it faster", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
+    check("tapping the top of the watch makes it faster", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
     await watchPress(code, "faster", 2); // duplicate delivery of the same press
     await sleep(300);
     check("a repeated delivery is ignored", (await pad.evaluate(() => window.__prompter.settings.speed)) === 6);
     await watchPress(code, "slower", 3);
     await sleep(300);
-    check("DOWN makes it slower", (await pad.evaluate(() => window.__prompter.settings.speed)) === 5);
+    check("tapping the bottom of the watch makes it slower", (await pad.evaluate(() => window.__prompter.settings.speed)) === 5);
     if (SHOTS) await pad.screenshot({ path: SHOTS + "/2-ipad-prompting.png" });
 
     const before = await pad.evaluate(() => window.__prompter.offset);
     await watchPress(code, "back", 4);
     await sleep(700);
     const after = await pad.evaluate(() => window.__prompter.offset);
-    check("BACK rewinds and pauses", after < before && !(await pad.evaluate(() => window.__prompter.playing)), Math.round(before) + " → " + Math.round(after));
+    check("UP rewinds and pauses", after < before && !(await pad.evaluate(() => window.__prompter.playing)), Math.round(before) + " → " + Math.round(after));
 
     await watchPress(code, "fwd", 5);
     await sleep(700);
-    check("hold DOWN jumps to the next paragraph", (await pad.evaluate(() => window.__prompter.offset)) > after);
+    check("DOWN jumps to the next paragraph", (await pad.evaluate(() => window.__prompter.offset)) > after);
     await watchPress(code, "top", 6);
     await sleep(700);
     check("hold START goes back to the top", (await pad.evaluate(() => window.__prompter.offset)) < 1);

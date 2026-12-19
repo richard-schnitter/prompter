@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached, so the prompter opens on set with no signal.
 // Bump VERSION whenever files change so devices pick up the update.
-const VERSION = "tp-v4";
+const VERSION = "tp-v5";
 const FILES = [
   "./", "index.html", "send.html", "app.css", "config.js", "relay.js", "scriptfile.js",
   "prompter.js", "send.js", "vendor/qrcode.js", "manifest.webmanifest",
