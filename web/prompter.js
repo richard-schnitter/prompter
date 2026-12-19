@@ -159,25 +159,21 @@
   let rollSpan = 0;        // how far the roll-in travels before reaching the top position
   let wakeLock = null;
   let glideLeft = 0;       // px still to travel while a swipe on the watch moves the text, else 0
-  let glideWasPlaying = false;
+  let glideWasPlaying = false;   // read on once the glide ends
+  let glideFromPlaying = false;  // it was playing when the glide began
 
-  const LEAD_LINES = 3;    // blank lines the reading line may sit above the first line, and below the last
+  const LEAD_LINES = 3;    // blank lines the reading line may sit above the first line
+  const END_LINES = 5;     // lines the reading line runs on past the last line of text before it stops
   function lineH() { return settings.fontSize * 1.38; }
   function readLineY() { return stage.clientHeight * settings.readLine; }
   // Top: the reading line sits LEAD_LINES blank lines above the first line of the script.
   function minOffset() { return -LEAD_LINES * lineH(); }
-  // End: the reading line stops under the last line of text.
+  // End: the reading line runs on END_LINES lines past the last line of text, and the page keeps
+  // scrolling with it (the red line keeps its usual place on screen), then it stops.
   function maxOffset() {
     if (!paras.length) return 0;
     const last = paras[paras.length - 1];
-    return Math.max(0, last.offsetTop + last.offsetHeight - lineH() - readLineY());
-  }
-  // The page stops scrolling once the last line of text has LEAD_LINES blank lines under it at
-  // the bottom of the screen; the red line then moves down over the last few lines.
-  function maxView() {
-    if (!paras.length) return minOffset();
-    const last = paras[paras.length - 1];
-    return Math.max(minOffset(), last.offsetTop + last.offsetHeight + LEAD_LINES * lineH() - stage.clientHeight);
+    return Math.max(0, last.offsetTop + last.offsetHeight + (END_LINES - 1) * lineH() - readLineY());
   }
   function clampOffset(o) { return Math.max(minOffset(), Math.min(maxOffset(), o)); }
   function targetSpeed() { return settings.speed * settings.fontSize * 0.22; }
@@ -249,7 +245,8 @@
       offset = next;
       viewAnim = null;
       glideLeft -= step;
-      if (blocked || !glideLeft) endGlide();
+      // Nearly there: hand over to reading (if it was playing) instead of waiting for the last creep.
+      if (blocked || Math.abs(glideLeft) < lineH() * 0.25) endGlide();
     } else {
       let goal = playing ? targetSpeed() : 0;
       if (playing && rolling && offset < top) {
@@ -272,15 +269,12 @@
 
   // Moving red line: the text stays still and the line travels down it. When the line gets
   // low on the screen the page turns (glides up) so the line is near the top again.
-  // Either way the page never scrolls past maxView(), so the end of the script stays on screen.
   function followView(t) {
-    const vmax = maxView();
-    if (settings.guide !== "moving" || rolling) { view = Math.min(offset, vmax); viewAnim = null; return; }
+    if (settings.guide !== "moving" || rolling) { view = offset; viewAnim = null; return; }
     const H = stage.clientHeight;
     const lineY = offset + readLineY() - view;
-    const atEnd = offset >= maxOffset() - 0.5;   // at the end the page always settles at maxView()
-    if (!viewAnim && ((lineY > H * 0.68 || atEnd) && view < vmax - 1 || lineY < H * 0.05)) {
-      viewAnim = { from: view, to: Math.min(vmax, Math.max(minOffset(), offset + readLineY() - H * 0.12)), start: t, dur: 650 };
+    if (!viewAnim && (lineY > H * 0.68 || lineY < H * 0.05)) {
+      viewAnim = { from: view, to: Math.max(minOffset(), offset + readLineY() - H * 0.12), start: t, dur: 650 };
     }
     if (viewAnim) {
       const k = Math.min(1, (t - viewAnim.start) / viewAnim.dur);
@@ -288,7 +282,6 @@
       view = viewAnim.from + (viewAnim.to - viewAnim.from) * e;
       if (k >= 1) viewAnim = null;
     }
-    view = Math.min(view, vmax);
   }
 
   // Manual scrolling moves the text under the line, so the line keeps its place on screen.
@@ -309,8 +302,10 @@
     else { anim = null; offset = target; view = target; viewAnim = null; }
   }
 
+  let playStartedAt = -1e9;
   function setPlayingUI() {
     $("playBtn").textContent = playing ? "❚❚" : "▶";
+    if (playing) playStartedAt = performance.now();
     showToolbar();
   }
 
@@ -360,12 +355,15 @@
 
   // Swiping up or down on the watch ("scroll:<lines>", negative = back): the watch measures how far
   // and how fast the finger moved, and the text moves that many lines, easing to a stop like a
-  // trackpad. Swipes the same way add up; one the other way takes over, and a tap on the watch ("stop") stops it.
-  // If it was playing, reading carries on from the new place once the glide ends.
+  // trackpad. Swipes the same way add up; one the other way takes over, and a tap on the watch
+  // (play/pause) stops it.
+  // Once the glide ends it reads on from the new place, unless it was paused and the swipe went back
+  // up towards the start: then it waits for play.
   const GLIDE_EASE = 2.5;   // per second: about 90% of the way after one second
   function glide(lines) {
     if (!lines) return;
-    if (!glideLeft) glideWasPlaying = playing || rolling;
+    if (!glideLeft) glideFromPlaying = playing || rolling;
+    glideWasPlaying = glideFromPlaying || lines > 0;
     anim = null; velocity = 0; rolling = false;
     if (playing) { playing = false; setPlayingUI(); }
     const px = lines * lineH();
@@ -404,6 +402,8 @@
     }
     const scroll = /^scroll:(-?\d+(?:\.\d+)?)$/.exec(name);
     if (scroll) { glide(Math.max(-30, Math.min(30, parseFloat(scroll[1])))); return; }
+    // Play/pause (a tap on the watch) while the text is gliding: stop where it is.
+    if (glideLeft && name === "toggle") { stopAll(); flash("❚❚ Pause"); return; }
     // Any other command ends a glide first, as if it had run out.
     if (glideLeft && name !== "stop") endGlide();
     if (COMMANDS[name]) COMMANDS[name]();
@@ -474,7 +474,9 @@
     if (settings.toolbarHidden) return;   // he chose to hide it: stays hidden until he taps the handle
     tb.classList.remove("hide");
     clearTimeout(toolbarTimer);
-    if (playing) toolbarTimer = setTimeout(() => tb.classList.add("hide"), 2500);
+    // Right after play starts the controls get out of the way after 1 s; after a touch, 2.5 s.
+    const fadeMs = performance.now() - playStartedAt < 500 ? 1000 : 2500;
+    if (playing) toolbarTimer = setTimeout(() => tb.classList.add("hide"), fadeMs);
   }
 
   // Hide the controls completely: Hide button, H key, or swipe down on the bar.
@@ -613,5 +615,5 @@
   }
 
   // exposed for automated tests
-  window.__prompter = { command, get offset() { return offset; }, get view() { return view; }, get playing() { return playing; }, settings, setScript, minOffset, maxOffset, maxView, lineH };
+  window.__prompter = { command, get offset() { return offset; }, get view() { return view; }, get playing() { return playing; }, settings, setScript, minOffset, maxOffset, lineH };
 })();

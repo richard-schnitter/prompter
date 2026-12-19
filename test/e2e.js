@@ -123,31 +123,29 @@ async function watchPress(code, cmd, n) {
 
     const L = topAt[1] / -3;
     await watchPress(code, "scroll:2.5", 61);   // a swipe up on the watch, measured at 2.5 lines
-    await sleep(2500);
+    await sleep(1500);
     const s1 = await pad.evaluate(() => window.__prompter.offset);
-    check("a swipe up moves the text on by the measured amount", Math.abs(s1 - topAt[0] - 2.5 * L) < 2, ((s1 - topAt[0]) / L).toFixed(2) + " lines");
+    check("a swipe on while paused moves the text on and starts reading", s1 - topAt[0] > 2.5 * L - 2 && (await pad.evaluate(() => window.__prompter.playing)), ((s1 - topAt[0]) / L).toFixed(2) + " lines");
     await watchPress(code, "scroll:12", 62);
     await sleep(400);
-    await watchPress(code, "stop", 63);   // a tap on the watch
+    await watchPress(code, "toggle", 63);   // a tap on the watch while it glides
     await sleep(300);
     const s2 = await pad.evaluate(() => window.__prompter.offset);
     await sleep(600);
     const s3 = await pad.evaluate(() => window.__prompter.offset);
-    check("a tap stops a scroll part of the way", s2 > s1 + 10 && s2 < s1 + 12 * L - 10 && Math.abs(s3 - s2) < 1, ((s2 - s1) / L).toFixed(2) + " of 12 lines");
+    check("a tap stops a scroll part of the way and pauses", s2 > s1 + 10 && s2 < s1 + 12 * L && Math.abs(s3 - s2) < 1 && !(await pad.evaluate(() => window.__prompter.playing)), ((s2 - s1) / L).toFixed(2) + " of 12 lines");
     await watchPress(code, "scroll:-30", 64);
     await sleep(2500);
-    check("a swipe down goes back no further than the 3-line lead", Math.abs((await pad.evaluate(() => window.__prompter.offset)) - topAt[1]) < 1);
+    check("a swipe back while paused stops at the 3-line lead and stays paused", Math.abs((await pad.evaluate(() => window.__prompter.offset)) - topAt[1]) < 1 && !(await pad.evaluate(() => window.__prompter.playing)));
     await pad.evaluate(() => document.getElementById("stage").dispatchEvent(new WheelEvent("wheel", { deltaY: 1e6, bubbles: true, cancelable: true })));
     await sleep(1200);
     const end = await pad.evaluate(() => {
       const ps = [...document.querySelectorAll("#script p:not(.blank)")];
       const r = ps[ps.length - 1].getBoundingClientRect();
-      const L = window.__prompter.lineH();
-      return { below: (document.getElementById("stage").clientHeight - r.bottom) / L,
-               line: Math.abs(document.getElementById("readLine").getBoundingClientRect().top - r.bottom) / L };
+      const red = document.getElementById("readLine").getBoundingClientRect().top;
+      return { past: (red - r.bottom) / window.__prompter.lineH(), onScreen: red > 0 && red < document.getElementById("stage").clientHeight };
     });
-    check("at the end the page stops with 3 blank lines under the last line", end.below > 2.8 && end.below < 3.2, end.below.toFixed(2) + " lines");
-    check("at the end the red line stops under the last line", end.line < 0.5, end.line.toFixed(2) + " lines away");
+    check("at the end the red line runs on 5 lines past the last line, still on screen", end.past > 4.5 && end.past < 5.5 && end.onScreen, end.past.toFixed(2) + " lines");
     await watchPress(code, "top", 65);
     await sleep(700);
 

@@ -7,12 +7,14 @@ import Toybox.WatchUi;
 //   START   play / pause            hold START   back to the top
 //   UP      rewind one paragraph    (UP and DOWN act as soon as they are pressed)
 //   DOWN    next paragraph
-//   BACK    rewind one paragraph    hold BACK    close the app
-// Holds are timed while the button is still down, so they act without waiting for the release.
-// Holding UP or DOWN does nothing here: the watch keeps those for its own menu and music controls.
+//   BACK    asks "Close the remote?"; START (the tick) closes the app completely
+// The hold on START is timed while the button is still down, so it acts without waiting for the release.
+// Holding UP, DOWN or BACK does nothing here: the watch keeps those for its own menu, music controls
+// and "back to the watch face" (which only puts the app aside, so START would bring it back).
 // Touchscreen, anywhere on the screen, like a trackpad:
 //   swipe up / down = the text moves on / back; how far follows how far and how fast the finger
-//   went (a small slow swipe nudges it a line, a quick flick sends it further), tap = stop,
+//   went (a small slow swipe nudges it a line, a quick flick sends it further),
+//   tap = play / pause (a tap while the text is scrolling stops it),
 //   swipe left = next paragraph, swipe right = rewind,
 //   touch and hold = show the pairing code again for a few seconds.
 class RemoteDelegate extends WatchUi.InputDelegate {
@@ -58,8 +60,10 @@ class RemoteDelegate extends WatchUi.InputDelegate {
         holdTimer.stop();
         heldKey = key;
         holdFired = false;
-        if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_ESC) {
+        if (key == WatchUi.KEY_ENTER) {
             holdTimer.start(method(:onHoldTimer), HOLD_MS, false);
+        } else if (key == WatchUi.KEY_ESC) {
+            // acts on release, so the release can't land on the question and answer it
         } else {
             // UP and DOWN have no hold action, so they act at once (and a lost release can't eat them).
             holdFired = true;
@@ -68,17 +72,13 @@ class RemoteDelegate extends WatchUi.InputDelegate {
         return true;
     }
 
-    // START or BACK has been down long enough to count as a hold.
+    // START has been down long enough to count as a hold.
     function onHoldTimer() as Void {
-        if (heldKey == null || holdFired) {
+        if (heldKey != WatchUi.KEY_ENTER || holdFired) {
             return;
         }
         holdFired = true;
-        if (heldKey == WatchUi.KEY_ENTER) {
-            link.send("top");
-        } else if (heldKey == WatchUi.KEY_ESC) {
-            System.exit();
-        }
+        link.send("top");
     }
 
     function onKeyReleased(evt) {
@@ -101,7 +101,10 @@ class RemoteDelegate extends WatchUi.InputDelegate {
         }
         if (key == WatchUi.KEY_ENTER) {
             link.send("toggle");
-        } else if (key == WatchUi.KEY_UP || key == WatchUi.KEY_ESC) {
+        } else if (key == WatchUi.KEY_ESC) {
+            WatchUi.pushView(new WatchUi.Confirmation("Close the remote?"),
+                new CloseDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        } else if (key == WatchUi.KEY_UP) {
             link.send("back");
         } else if (key == WatchUi.KEY_DOWN) {
             link.send("fwd");
@@ -109,14 +112,14 @@ class RemoteDelegate extends WatchUi.InputDelegate {
         return true;
     }
 
-    // Swallow the default actions for our keys (a short BACK would otherwise close the app).
+    // Swallow the default actions for our keys (BACK would otherwise close the app without asking).
     function onKey(evt) {
         var key = evt.getKey();
         return isOurs(key) || key == WatchUi.KEY_MENU;
     }
 
     function onTap(evt) {
-        link.send("stop");
+        link.send("toggle");
         return true;
     }
 
@@ -193,6 +196,20 @@ class RemoteDelegate extends WatchUi.InputDelegate {
     function onHold(evt) {
         dragStart = null;
         view.showCode();
+        return true;
+    }
+}
+
+// Answer to "Close the remote?": yes closes the app completely, so it doesn't wait in the background.
+class CloseDelegate extends WatchUi.ConfirmationDelegate {
+    function initialize() {
+        ConfirmationDelegate.initialize();
+    }
+
+    function onResponse(response) {
+        if (response == WatchUi.CONFIRM_YES) {
+            System.exit();
+        }
         return true;
     }
 }

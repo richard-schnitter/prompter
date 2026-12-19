@@ -29,8 +29,9 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 - **Red line, moving (default)**: the text stays still and a red line travels down it at reading speed. When the line gets low, the page glides up and the line carries on near the top.
 - **Red line, fixed**: the classic style; the line stays put and the text scrolls under it. Switch with the **Line** button in the toolbar. Speed, rewind and the watch work the same in both.
 - **Roll-in**: when he starts from the top, the text glides up from the bottom of the screen and settles into reading speed a little before the first line reaches the reading line. There is no count-in.
-- **Start and end**: the top of the script is 3 blank lines above the first line (that's where **Top** goes). At the end the page stops with the last line of text 3 lines above the bottom of the screen, and the red line stops just under that last line.
+- **Start and end**: the top of the script is 3 blank lines above the first line (that's where **Top** goes). At the end the red line runs on 5 lines past the last line of text, with the page scrolling along as usual, then it stops.
 - **Mirror** flips the text for beam-splitter glass. The on-screen messages flip too. The setting is remembered on that device.
+- **Controls fade** 1 second after reading starts, and 2.5 seconds after a touch while reading.
 - **Hiding the controls**: tap **▾ Hide**, swipe down on the control bar, or press H. A small handle stays at the bottom; tap it to bring them back. Tapping the text still plays and pauses while they're hidden. The choice is remembered.
 
 ## Watch controls
@@ -40,18 +41,19 @@ The text is tidied automatically (markdown symbols, extra blank lines, stray spa
 | START | Play / pause (rolls in from the bottom when starting from the top) |
 | UP | Rewind to the start of the paragraph and pause (press again to go one more back) |
 | DOWN | Next paragraph |
-| BACK | Rewind, same as UP |
+| BACK | Asks "Close the remote?": START (Confirm) closes the app completely, BACK (Cancel) goes back |
 | hold START | Back to the top |
-| hold BACK | Close the app (after about a second, while you're still holding) |
 
-Holding UP or DOWN does nothing: the watch keeps those for its own menu and music controls.
+Holding UP, DOWN or BACK does nothing in the app: the watch keeps those for its own menu, music controls
+and "back to the watch face". That last one only puts the app aside, so START on the watch face brings it
+straight back. To close it properly, use a short BACK press and confirm.
 
 The touchscreen works like a trackpad, anywhere on the screen:
 
 | Touch | Action |
 | --- | --- |
-| swipe up / down | Scroll on / back. How far follows the swipe: a small slow swipe nudges the text about half a line to a line, a long one about 5 lines, and a quick flick up to two and a half times further. It eases to a stop; more swipes the same way add up. If it was playing, it carries on reading from the new place. |
-| tap | Stop: ends a scroll and pauses |
+| swipe up / down | Scroll on / back. How far follows the swipe: a small slow swipe nudges the text about half a line to a line, a long one about 5 lines, and a quick flick up to two and a half times further. It eases to a stop; more swipes the same way add up. Then it reads on from the new place, except after a swipe back up while paused: then it waits for play. |
+| tap | Play / pause. A tap while the text is scrolling stops it there and pauses. |
 | swipe left / right | Next paragraph / rewind |
 | touch and hold | Show the pairing code again for 10 seconds, e.g. to pair another iPad |
 
